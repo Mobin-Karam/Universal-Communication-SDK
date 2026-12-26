@@ -6,8 +6,12 @@ tags: [architecture, sms, sdk, typescript]
 ---
 # Universal Communication SDK — Architecture & SDS
 
+> **Implementation update (2026-12-26):** An alpha manual SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, a Node worker loop and a thin authenticated HTTP/Next.js bridge. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
+
+Package and release work uses the confirmed `@mobinkaram` npm scope. See the [release guide](RELEASE_GUIDE.md) for build checks, Changesets, and publishing gates. No package has been published.
+
 > [!important] وضعیت
-> این بسته **مشخصات طراحی و قراردادهای قابل استفاده به عنوان نقطه شروع** است، نه SDK آماده ارسال پیامک. هیچ حساب واقعی، سرور تولید یا اپلیکیشن موجود تغییر نکرده است. همه Adapterهای خارجی و UI برنامه‌ریزی‌شده‌اند. فایل‌های SQL و قراردادهای TypeScript و تست آفلاین در بسته موجودند.
+> این مخزن شامل مشخصات طراحی و پیاده‌سازی اولیهٔ mock/SQLite است، نه SDK آمادهٔ ارسال پیامک واقعی. هیچ حساب واقعی، سرور تولید یا اپلیکیشن موجود تغییر نکرده است. همهٔ Adapterهای خارجی و UI برنامه‌ریزی‌شده‌اند.
 
 ## شروع
 1. پوشه را از ZIP خارج و به عنوان Vault در Obsidian باز کنید.
@@ -26,8 +30,10 @@ tags: [architecture, sms, sdk, typescript]
 | قراردادهای TypeScript | فایل منبع؛ نه implementation |
 | Schema SQLite | نمونه مهاجرت اولیه |
 | OpenAPI | قرارداد اولیه |
-| Provider/Storage/Framework Adapter واقعی | برنامه‌ریزی‌شده |
-| UI، CLI، Worker، SDK قابل نصب | برنامه‌ریزی‌شده |
+| SQLite/Memory/Mock و HTTP/Next.js bridge | پیاده‌سازی اولیه و تست متمرکز؛ نصب در میزبان آزمایش نشده |
+| Provider خارجی | برنامه‌ریزی‌شده |
+| Node worker loop | پیاده‌سازی و تست با SQLite موقت؛ سرویس مستقل و استقرار آزمایش نشده |
+| UI، CLI، SDK قابل نصب از رجیستری | برنامه‌ریزی‌شده |
 | تست شبکه و ارسال واقعی | انجام نشده |
 
 نام پکیج‌ها پیشنهادی است. انتخاب نسخه دقیق runtime، ORM و UI به پروژه میزبان واگذار شده است.

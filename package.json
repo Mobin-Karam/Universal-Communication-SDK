@@ -1,0 +1,31 @@
+{
+  "name": "universal-communication-sdk-workspace",
+  "private": true,
+  "version": "0.1.0-alpha.0",
+  "packageManager": "pnpm@10.15.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "corepack pnpm -r --filter './packages/**' run build",
+    "test": "tsx --test packages/*/test/*.test.ts",
+    "validate:design": "python3 tests/validate_design.py",
+    "validate:packages": "node scripts/validate-packages.mjs",
+    "test:consumer": "node scripts/test-consumer.mjs",
+    "format:check": "prettier --check 'packages/**/*.{ts,json}' 'contracts/src/**/*.ts' 'scripts/**/*.mjs' 'package.json' 'pnpm-workspace.yaml' '.github/workflows/*.yml' '.changeset/*.json' 'release-readiness.json' 'eslint.config.mjs'",
+    "lint": "eslint 'packages/**/*.ts' 'contracts/src/**/*.ts' 'scripts/**/*.mjs'",
+    "release:ready": "node scripts/assert-release-ready.mjs",
+    "changeset": "changeset",
+    "version-packages": "changeset version"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "tsup": "^8.5.0",
+    "@changesets/cli": "^2.29.0",
+    "prettier": "^3.6.0",
+    "@eslint/js": "^9.30.0",
+    "globals": "^16.0.0",
+    "eslint": "^9.30.0",
+    "typescript-eslint": "^8.35.0"
+  }
+}

@@ -49,9 +49,15 @@ db.execute("INSERT INTO ucs_queue(tenant_id,id,recipient_id,phase,due_at) VALUES
 blocked("INSERT INTO ucs_queue(tenant_id,id,recipient_id,phase,due_at) VALUES (?,?,?,?,?)",('b','q','r','ready','2026-12-26T00:00:00Z'))
 assert not db.execute('PRAGMA foreign_key_check').fetchall()
 tables=db.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name LIKE 'ucs_%'").fetchone()[0]
-for doc in base.rglob('*.md'):
+markdown_files = [
+    *base.glob('*.md'),
+    *(base / 'docs').glob('*.md'),
+    *(base / 'examples').glob('*.md'),
+    *(base / 'packages').glob('*/README.md'),
+]
+for doc in markdown_files:
     for dest in re.findall(r'\[\[([^\]|#]+)(?:[^\]]*)\]\]',doc.read_text()):
         # Obsidian path, relative or vault root, or unique basename.
-        options=[doc.parent/(dest+'.md'),base/(dest+'.md')]+list(base.rglob(Path(dest).name+'.md'))
+        options=[doc.parent/(dest+'.md'),base/(dest+'.md')]+[p for p in markdown_files if p.name == Path(dest).name+'.md']
         assert any(p.exists() for p in options),(doc,dest)
 print(f'PASS: {len(by)} feature DAG/config, OpenAPI local references, {tables} SQL tables, integrity/FK, tenant/idempotency/recipient constraints, Obsidian wiki links.')

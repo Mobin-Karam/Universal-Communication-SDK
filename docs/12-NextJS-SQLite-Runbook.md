@@ -30,5 +30,26 @@ Payment commit -> outbox stable event id = payment id + event type + version; no
 [ ] queue, error, balance/retention alerts
 [ ] rollback disable dispatch and reconcile; preserve DB/data
 Single-host process worker may run separately from Next.js container only with valid shared local filesystem semantics; otherwise use durable remote storage/queue. Do not copy live SQLite without WAL-consistent backup.
+
+## Current Node worker API
+
+`@mobinkaram/ucs-node` exports `runWorker` and `sweepWorker`. Compose the SDK server-side with an existing, migrated SQLite connection and a provider; pass tenant IDs from a trusted server-side registry. A worker process can use this loop after the host has provisioned accounts and a durable database:
+
+```ts
+import { runWorker } from "@mobinkaram/ucs-node";
+
+const stop = new AbortController();
+process.once("SIGTERM", () => stop.abort());
+process.once("SIGINT", () => stop.abort());
+await runWorker({
+  sdk: communication,
+  tenants: () => trustedTenantRegistry.listEnabledIds(),
+  signal: stop.signal,
+  onError: ({ tenantId, operation }) =>
+    console.error("SMS worker operation failed", { tenantId, operation }),
+});
+```
+
+The callback must not print raw provider errors or message contents. The loop finishes the in-flight bounded provider call before exiting. `unknown` messages remain held for reconciliation; it does not retry them. The host must supervise this process and arrange persistent SQLite storage and backups.
 ## React SPA alternative
 Mount HTTP client with authorized session/token from host; backend Next.js or Express standalone. CORS explicit origins, credential policy and CSRF. No provider keys in Vite env. Compose and history components can be imported individually once implemented.

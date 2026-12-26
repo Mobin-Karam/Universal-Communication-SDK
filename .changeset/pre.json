@@ -1,0 +1,14 @@
+{
+  "mode": "pre",
+  "tag": "alpha",
+  "initialVersions": {
+    "@mobinkaram/ucs-contracts": "0.1.0-alpha.0",
+    "@mobinkaram/ucs-core": "0.1.0-alpha.0",
+    "@mobinkaram/ucs-nextjs": "0.1.0-alpha.0",
+    "@mobinkaram/ucs-provider-mock": "0.1.0-alpha.0",
+    "@mobinkaram/ucs-server-http": "0.1.0-alpha.0",
+    "@mobinkaram/ucs-storage-memory": "0.1.0-alpha.0",
+    "@mobinkaram/ucs-storage-sqlite": "0.1.0-alpha.0"
+  },
+  "changesets": []
+}

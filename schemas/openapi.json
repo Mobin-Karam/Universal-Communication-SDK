@@ -21,6 +21,7 @@
     "/messages": {
       "post": {
         "operationId": "sendSms",
+        "x-implementation-status": "alpha-partial: immediate single phone text only; other SendRequest variants rejected",
         "x-permission": "sms.send",
         "responses": {
           "202": {
@@ -80,6 +81,7 @@
       },
       "get": {
         "operationId": "listMessages",
+        "x-implementation-status": "alpha-partial: summary pagination implemented; other filters planned",
         "x-permission": "sms.history.read",
         "responses": {
           "200": {
@@ -471,6 +473,7 @@
       },
       "SendRequest": {
         "type": "object",
+        "description": "Design contract. Alpha HTTP runtime currently accepts exactly one phone recipient, text content, and immediate dispatch only.",
         "required": [
           "channel",
           "purpose",

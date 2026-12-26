@@ -1,1 +1,13 @@
-{"name":"@universal-communication/contracts","version":"0.1.0-design","private":true,"type":"module","scripts":{"typecheck":"tsc --noEmit"},"devDependencies":{"typescript":"^5.7.0"}}
+{
+  "name": "@mobinkaram/ucs-contracts",
+  "version": "0.1.0-alpha.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  },
+  "license": "MIT"
+}

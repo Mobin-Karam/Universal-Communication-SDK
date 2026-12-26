@@ -1,0 +1,10 @@
+{
+  "sdkComplete": false,
+  "securityReview": false,
+  "providerVerification": false,
+  "localTarballImport": true,
+  "cleanNextJsConsumer": false,
+  "documentationBuild": false,
+  "npmTrustedPublisherConfigured": false,
+  "licenseApproved": true
+}

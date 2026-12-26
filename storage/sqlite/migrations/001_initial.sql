@@ -1,6 +1,5 @@
 -- Design starter. Run on staging with foreign_keys ON; migration runner owns transaction.
 PRAGMA foreign_keys=ON;
-BEGIN IMMEDIATE;
 CREATE TABLE ucs_schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, checksum TEXT NOT NULL);
 CREATE TABLE ucs_tenants(id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)));
 CREATE TABLE ucs_settings(tenant_id TEXT PRIMARY KEY REFERENCES ucs_tenants(id), flags_json TEXT NOT NULL DEFAULT '{}', timezone TEXT NOT NULL DEFAULT 'Asia/Tehran', enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN(0,1)));
@@ -35,4 +34,3 @@ CREATE TABLE ucs_audit_logs(tenant_id TEXT NOT NULL REFERENCES ucs_tenants(id),i
 CREATE INDEX ucs_audit_cursor ON ucs_audit_logs(tenant_id,created_at,id);
 CREATE TABLE ucs_outbox(tenant_id TEXT NOT NULL REFERENCES ucs_tenants(id),id TEXT NOT NULL,event_type TEXT NOT NULL,schema_version INTEGER NOT NULL,payload_json TEXT NOT NULL,occurred_at TEXT NOT NULL,published_at TEXT,PRIMARY KEY(tenant_id,id));
 CREATE INDEX ucs_outbox_pending ON ucs_outbox(tenant_id,published_at,occurred_at);
-COMMIT;

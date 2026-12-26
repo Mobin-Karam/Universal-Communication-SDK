@@ -1,0 +1,43 @@
+name: Publish npm prerelease
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type PUBLISH @mobinkaram to run the gated publish job"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'PUBLISH @mobinkaram'
+    runs-on: ubuntu-latest
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - run: corepack enable
+      - run: npm install --global npm@^11
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm release:ready
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm validate:design
+      - run: pnpm build
+      - run: pnpm validate:packages
+      - run: pnpm test:consumer
+      - run: pnpm audit --prod --audit-level high
+      - name: Publish scoped prerelease packages using npm trusted publishing
+        run: node scripts/publish-packages.mjs

@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  createCommunicationSDK,
+  messageCursor,
+  SdkError,
+} from "../src/index.ts";
+import { memoryStore } from "../../storage-memory/src/index.ts";
+import { mockProvider } from "../../provider-mock/src/index.ts";
+
+const actor = (
+  tenantId: string,
+  permissions = ["sms.send", "sms.history.read"],
+) => ({ tenantId, actorId: "admin", permissions });
+test("enqueue is scoped, idempotent, authorized and dispatched through mock", async () => {
+  const provider = mockProvider();
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider,
+    accountId: "mock",
+    enabled: () => true,
+    maySend: () => true,
+  });
+  const intent = {
+    phone: "09123456789",
+    text: "Hello",
+    purpose: "transactional" as const,
+  };
+  const first = sdk.send(actor("a"), intent, "k1");
+  assert.equal(first.phone, "+989123456789");
+  assert.equal(sdk.send(actor("a"), intent, "k1").id, first.id);
+  assert.throws(
+    () => sdk.send(actor("a"), { ...intent, text: "changed" }, "k1"),
+    (e: unknown) => e instanceof SdkError && e.code === "idempotency_conflict",
+  );
+  assert.notEqual(sdk.send(actor("b"), intent, "k1").id, first.id);
+  assert.equal(sdk.history(actor("b")).length, 1);
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "submitted");
+  assert.equal(sdk.history(actor("a"))[0]?.status, "submitted");
+  assert.equal(provider.sent.length, 1);
+  assert.throws(
+    () => sdk.history(actor("a", [])),
+    (e: unknown) => e instanceof SdkError && e.code === "forbidden",
+  );
+});
+test("ambiguous provider result is held for reconciliation", async () => {
+  const provider = mockProvider("unknown");
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider,
+    accountId: "mock",
+    enabled: () => true,
+    maySend: () => true,
+  });
+  sdk.send(
+    actor("a"),
+    { phone: "+989123456789", text: "Hello", purpose: "transactional" },
+    "k1",
+  );
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "unknown");
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  assert.equal(provider.sent.length, 1);
+});
+test("suppression and feature switch block sending", async () => {
+  const provider = mockProvider();
+  let enabled = true,
+    consent = true;
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider,
+    accountId: "mock",
+    enabled: () => enabled,
+    maySend: () => consent,
+  });
+  const intent = {
+    phone: "09123456789",
+    text: "Hello",
+    purpose: "marketing" as const,
+  };
+  consent = false;
+  assert.throws(() => sdk.send(actor("a"), intent, "k1"));
+  consent = true;
+  sdk.send(actor("a"), intent, "k1");
+  enabled = false;
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "held");
+  assert.equal(provider.sent.length, 0);
+});
+test("history cursor preserves rows sharing a timestamp", () => {
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider: mockProvider(),
+    accountId: "mock",
+    enabled: () => true,
+    maySend: () => true,
+    now: () => "2026-01-01T00:00:00.000Z",
+  });
+  sdk.send(
+    actor("a"),
+    { phone: "09123456789", text: "One", purpose: "transactional" },
+    "one",
+  );
+  sdk.send(
+    actor("a"),
+    { phone: "09123456789", text: "Two", purpose: "transactional" },
+    "two",
+  );
+  const first = sdk.history(actor("a"), 1)[0]!;
+  const second = sdk.history(actor("a"), 1, messageCursor(first))[0]!;
+  assert.notEqual(first.id, second.id);
+});
+test("provider timeout becomes unknown without another dispatch", async () => {
+  let calls = 0;
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    accountId: "mock",
+    provider: {
+      send: () => {
+        calls++;
+        return new Promise(() => {});
+      },
+    },
+    enabled: () => true,
+    maySend: () => true,
+    providerTimeoutMs: 5,
+  });
+  sdk.send(
+    actor("a"),
+    { phone: "09123456789", text: "Hello", purpose: "transactional" },
+    "k",
+  );
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "unknown");
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  assert.equal(calls, 1);
+});

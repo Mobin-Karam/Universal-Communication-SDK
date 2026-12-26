@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
+    "strict": true, "noEmit": true, "allowImportingTsExtensions": true,
+    "skipLibCheck": true, "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@mobinkaram/ucs-core": ["packages/core/src/index.ts"],
+      "@mobinkaram/ucs-server-http": ["packages/server-http/src/index.ts"]
+    }
+  },
+  "include": ["packages/**/*.ts", "contracts/src/**/*.ts"]
+}

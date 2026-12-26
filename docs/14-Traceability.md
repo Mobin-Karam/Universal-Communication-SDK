@@ -13,4 +13,4 @@
 | FR-14 | [[03-Monorepo-and-Integration]] | contracts | adapter suite |
 | FR-15 | [[12-NextJS-SQLite-Runbook]] | schema | backup/reconcile |
 ## Verification status
-The ZIP includes source contracts, SQL, JSON manifest, OpenAPI starter, validation script. No runtime use cases, Provider API implementations, React components, worker or CLI included. Static checks logged in VALIDATION.md. Reference links and planned app code not installation. All feature and compatibility entries remain planned until implementation and tests.
+The repository now includes an alpha runtime in `packages/`: manual text enqueue, SQLite and memory stores, mock dispatch, queue recovery, Node worker loop, HTTP boundary and Next.js route wrapper. Focused runtime tests are recorded in [[../IMPLEMENTATION_STATUS]]. There are no external provider adapters, React components, deployed standalone worker service or CLI. The original contracts and feature manifest remain a broader design target; they are not fully implemented by this alpha path.

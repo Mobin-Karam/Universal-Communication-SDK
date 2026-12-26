@@ -1,0 +1,45 @@
+# 06 — Data model and reliability
+[[../README]]
+[SQLite migration](../storage/sqlite/migrations/001_initial.sql). All tenant data keyed by tenant_id; composite references prevent cross-tenant references; queries still scoped. IDs opaque text; UTC timestamps ISO; amount integer+currency; JSON validated app-side. Migration checksum history; tenant registry mirrors trusted host IDs.
+```mermaid
+erDiagram
+ UCS_TENANTS ||--o{ UCS_PROVIDER_ACCOUNTS : owns
+ UCS_PROVIDER_ACCOUNTS ||--o{ UCS_MESSAGES : routes
+ UCS_TEMPLATES ||--o{ UCS_TEMPLATE_VERSIONS : versions
+ UCS_MESSAGES ||--o{ UCS_RECIPIENTS : targets
+ UCS_RECIPIENTS ||--o{ UCS_ATTEMPTS : attempts
+ UCS_RECIPIENTS ||--o{ UCS_QUEUE : dispatches
+ UCS_RECIPIENTS ||--o{ UCS_DELIVERY_EVENTS : tracks
+ UCS_AUTOMATIONS ||--o{ UCS_AUTOMATION_RUNS : executes
+ UCS_CONTACTS ||--o{ UCS_GROUP_MEMBERS : joins
+ UCS_GROUPS ||--o{ UCS_GROUP_MEMBERS : includes
+```
+```mermaid
+sequenceDiagram
+ participant H as Host transaction
+ participant O as Host outbox
+ participant A as SMS automation
+ participant Q as Durable queue
+ participant W as Worker
+ participant P as Provider
+ H->>O: INSERT event in same commit
+ O->>A: replay stable eventId
+ A->>Q: atomic run+intent+recipient+job
+ W->>Q: claim lease + fence
+ W->>Q: record dispatch attempt
+ W->>P: HTTP outside DB transaction
+ P-->>W: accepted/rejected/unknown
+ W->>Q: fenced outcome commit
+```
+Shared DB may enlist outer tx through host port; separate DB cannot assume atomic cross-storage commit; dispatcher repeats until durable acknowledgement. Unique (tenant,eventId,ruleId) protege replay. Idempotency key scoped tenant; diff payload → conflict. Atomic recipient + queue creation; separate queue uses outbox to avoid dual write.
+## Lease worker
+1. Atomic conditional claim due job, increment fence, leaseUntil. SQLite BEGIN IMMEDIATE or atomic UPDATE RETURNING (verify version).
+2. Recheck enabled/account/consent/schedule/quotas; hold if disabled, cancel suppressed. Commit dispatch marker and attempt before HTTP.
+3. Timeout shorter than lease, renew while valid. HTTP outside DB transaction.
+4. Definitive accept external ID+submitted; confirmed transient reject retry with bounded exponential backoff+jitter (example 5s initial/15min cap/5 attempts); permanent fail terminal. Uncertain → unknown. Expired lease with dispatch marker unknown, without marker requeue. Fence blocks stale writes, not external send. Exactly-once not guaranteed.
+5. Poll supported delivery; verified webhook dedupe provider/event; unmatched quarantine. Reconcile unknown before operator-approved fresh send.
+6. Dead-letter alerts, queue depth/oldest age; graceful shutdown stop claim, finish bounded tasks.
+## SQLite specifics
+Local persistent volume same host; foreign_keys=ON per connection, busy_timeout, WAL only supported topology (not multi-host network FS). One writer; bounded batch; no network in transaction. Backup via SQLite backup API; restore staging integrity_check/foreign_key_check and reconcile before sending. No migrate on request path. Scoped indexes; retention batch redaction with audit/idempotency window.
+## Timezone
+UTC instant + IANA zone and recurrence rule. Unique scheduleId+instant; explicit DST gap/fold policy; Persian calendar presentation only. Repeated Cron guarded by DB; missed run skip/coalesce/catch-up bounded. Cancel future occurrences.

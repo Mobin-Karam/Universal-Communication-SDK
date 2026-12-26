@@ -1,0 +1,217 @@
+[
+  {
+    "id": "messaging",
+    "requires": [],
+    "permissions": [
+      "sms.send"
+    ],
+    "capabilitiesAny": [
+      "text",
+      "pattern"
+    ],
+    "status": "planned"
+  },
+  {
+    "id": "bulk",
+    "requires": [
+      "messaging",
+      "queue"
+    ],
+    "permissions": [
+      "sms.bulk"
+    ],
+    "capabilitiesAny": [
+      "text",
+      "pattern"
+    ],
+    "status": "planned"
+  },
+  {
+    "id": "contacts",
+    "requires": [],
+    "permissions": [
+      "sms.contacts.manage"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "groups",
+    "requires": [
+      "contacts"
+    ],
+    "permissions": [
+      "sms.contacts.manage"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "templates",
+    "requires": [],
+    "permissions": [
+      "sms.templates.manage"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "variables",
+    "requires": [
+      "templates"
+    ],
+    "permissions": [
+      "sms.templates.manage"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "automations",
+    "requires": [
+      "messaging",
+      "queue",
+      "templates"
+    ],
+    "permissions": [
+      "sms.automation.manage"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "scheduler",
+    "requires": [
+      "messaging",
+      "queue"
+    ],
+    "permissions": [
+      "sms.schedule"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "queue",
+    "requires": [],
+    "permissions": [
+      "sms.queue.manage"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "history",
+    "requires": [],
+    "permissions": [
+      "sms.history.read"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "delivery",
+    "requires": [
+      "history"
+    ],
+    "permissions": [
+      "sms.history.read"
+    ],
+    "capabilitiesAny": [
+      "delivery",
+      "webhooks"
+    ],
+    "status": "planned"
+  },
+  {
+    "id": "inbox",
+    "requires": [],
+    "permissions": [
+      "sms.inbox.read"
+    ],
+    "capabilitiesAny": [
+      "inbox"
+    ],
+    "status": "planned"
+  },
+  {
+    "id": "campaigns",
+    "requires": [
+      "bulk"
+    ],
+    "permissions": [
+      "sms.campaign.manage"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "analytics",
+    "requires": [
+      "history"
+    ],
+    "permissions": [
+      "sms.analytics.read"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "balance",
+    "requires": [],
+    "permissions": [
+      "sms.providers.read"
+    ],
+    "capabilitiesAny": [
+      "balance"
+    ],
+    "status": "planned"
+  },
+  {
+    "id": "audit",
+    "requires": [],
+    "permissions": [
+      "sms.audit.read"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "permissions",
+    "requires": [],
+    "permissions": [
+      "sms.admin"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "multiTenant",
+    "requires": [],
+    "permissions": [
+      "sms.admin"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  },
+  {
+    "id": "webhooks",
+    "requires": [],
+    "permissions": [
+      "sms.jobs.process"
+    ],
+    "capabilitiesAny": [
+      "webhooks"
+    ],
+    "status": "planned"
+  },
+  {
+    "id": "diagnostics",
+    "requires": [],
+    "permissions": [
+      "sms.providers.manage"
+    ],
+    "capabilitiesAny": [],
+    "status": "planned"
+  }
+]

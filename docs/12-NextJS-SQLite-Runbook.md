@@ -1,0 +1,34 @@
+# 12 — Implementation guide: Next.js + SQLite
+[[../README]]
+## Project inspection
+1. Inspect package.json, App/Pages routes, auth permissions, DB connection/ORM, deployment Docker volume. Do not alter original DB yet.
+2. Choose same DB with prefix ucs_ or separate DB. Bastak Fund context: keep existing financial operations intact; host event outbox same transaction as payment. Do not assume actual schema or driver.
+3. Choose Node runtime (not Edge for native SQLite), host auth, local volume, worker in same host. Runflare deployment facts must be checked in actual account; no platform assumption.
+4. Stage allocate backup, run migration on staging clone (foreign_keys ON), test restore, install and default disabled/mock.
+## Target host folders
+```text
+src/
+  app/(dashboard)/sms/{page.tsx,compose/page.tsx,providers/page.tsx}
+  app/api/ucs/[...path]/route.ts
+  integrations/ucs/{server.ts,auth.ts,contacts.ts,events.ts,config.ts}
+  modules/ucs/          # if vendoring before private npm publication
+scripts/ucs-worker.ts
+data/app.sqlite
+```
+Thin route exports runtime = "nodejs"; GET/POST/PATCH delegate common HTTP handler; dynamic private data, no public caching. Server composition root server-only; browser imports client and React package only. User adapter searches current tenant, maps IDs/phone; do not expose raw full users.
+## Business event integration
+Payment commit -> outbox stable event id = payment id + event type + version; no Provider HTTP in payment request. Worker reads event, matches enabled rule, resolve allowed variables, snapshots config, atomically records run + messages/jobs; audit errors without invalidating payment. If app unavailable worker resumes queue (no blind retry).
+## Deployment checklist
+[ ] existing volumes and uid permissions inspected
+[ ] local persistent storage, one writer topology compatible
+[ ] backup with trusted SQLite mechanism, integrity checks
+[ ] env key stored outside DB; do not expose NEXT_PUBLIC_ secrets
+[ ] migration applied once with lock
+[ ] worker start/stop and cron heartbeat configured; no setInterval reliance on request handler
+[ ] mock end-to-end and tenant check
+[ ] approve live test separately, limited budget
+[ ] queue, error, balance/retention alerts
+[ ] rollback disable dispatch and reconcile; preserve DB/data
+Single-host process worker may run separately from Next.js container only with valid shared local filesystem semantics; otherwise use durable remote storage/queue. Do not copy live SQLite without WAL-consistent backup.
+## React SPA alternative
+Mount HTTP client with authorized session/token from host; backend Next.js or Express standalone. CORS explicit origins, credential policy and CSRF. No provider keys in Vite env. Compose and history components can be imported individually once implemented.

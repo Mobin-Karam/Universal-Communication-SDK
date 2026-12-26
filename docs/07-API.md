@@ -1,0 +1,36 @@
+# 07 — API-first contract
+[[../README]]
+Prefix /api/ucs/v1/sms. Server session or scoped service token; tenant derived server-side. Writes authorization, validation, feature, quota, CSRF cookie auth. Cursor createdAt/id, limit 25 max 100. ISO UTC. Envelope {data,requestId} or {error:{code,message,details?},requestId}; sanitize errors.
+| Method | path relative prefix | permission |
+|---|---|---|
+| GET | /capabilities | sms.view |
+| GET/PATCH | /settings | sms.view / sms.settings.manage |
+| GET | /providers | sms.providers.read |
+| POST | /accounts | sms.providers.manage + sms.credentials.manage |
+| PATCH/DELETE | /accounts/:id | manage; drain |
+| POST | /accounts/:id/test | sms.providers.manage; no-send |
+| POST | /accounts/:id/test-send | sms.send + manage |
+| POST | /accounts/:id/activate | sms.providers.manage |
+| GET | /accounts/:id/balance | sms.providers.read |
+| POST | /messages/preview | sms.send |
+| POST | /messages | sms.send; Idempotency-Key |
+| POST | /messages/bulk | sms.bulk |
+| GET | /messages | sms.history.read |
+| GET | /messages/:id | sms.history.read |
+| POST | /messages/:id/cancel | sms.queue.manage |
+| POST | /recipients/:id/reconcile | sms.queue.manage |
+| POST | /recipients/:id/resend | sms.send; new key |
+| GET/POST/PATCH | /contacts,/groups | sms.contacts.manage |
+| GET/POST/PATCH | /templates | sms.templates.manage |
+| GET/POST/PATCH | /automations | sms.automation.manage |
+| GET/POST/PATCH | /schedules | sms.schedule |
+| GET/POST/PATCH | /campaigns | sms.campaign.manage |
+| GET | /queue | sms.queue.manage |
+| GET | /inbox | sms.inbox.read |
+| GET | /analytics | sms.analytics.read |
+| GET | /audit | sms.audit.read |
+| POST | /webhooks/:accountRef | provider verification |
+| POST | /internal/jobs/process | service auth |
+| POST | /internal/events | service auth |
+202 queued response {data:{messageId:"msg_123",status:"queued"},requestId:"req_123"} not delivery. Idempotency-Key stable logical intent; conflicting canonical hash 409. 400 malformed,401 missing auth,403 permission,404 scoped missing,409 conflict/disabled,422 validation,429 quota,503 unavailable. Retry-After known throttle.
+Webhook opaque accountRef lookup trusted mapping; verify raw bytes before parse, limit body, replay dedupe. Without verifiable signature/token use polling or quarantine. Acknowledge only after durable event. [OpenAPI starter](../schemas/openapi.json) covers critical endpoints; rest planned.

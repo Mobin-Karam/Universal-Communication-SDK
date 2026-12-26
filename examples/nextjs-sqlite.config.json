@@ -1,0 +1,41 @@
+{
+  "mode": "embedded",
+  "framework": "nextjs-app-router-node",
+  "storage": {
+    "adapter": "sqlite",
+    "orm": "existing-driver",
+    "mode": "shared"
+  },
+  "features": {
+    "messaging": true,
+    "bulk": false,
+    "contacts": true,
+    "groups": false,
+    "templates": true,
+    "variables": false,
+    "automations": true,
+    "scheduler": true,
+    "queue": true,
+    "history": true,
+    "delivery": false,
+    "inbox": false,
+    "campaigns": false,
+    "analytics": false,
+    "balance": false,
+    "audit": false,
+    "permissions": false,
+    "multiTenant": false,
+    "webhooks": false,
+    "diagnostics": true
+  },
+  "providers": [
+    "mock"
+  ],
+  "queue": {
+    "adapter": "sqlite",
+    "durable": true
+  },
+  "locale": "fa",
+  "timezone": "Asia/Tehran",
+  "enabled": false
+}

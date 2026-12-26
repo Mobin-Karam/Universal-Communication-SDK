@@ -1,0 +1,6 @@
+{
+ "id":"mock","name":"Mock (test only)","contractVersion":1,
+ "docs":"local fixture only","fields":[{"key":"sender","label":"فرستنده آزمایشی","kind":"text","required":true}],
+ "capabilities":{"text":"supported","bulk":"unverified","pattern":"unverified","balance":"unsupported","delivery":"unverified","inbox":"unsupported","webhooks":"unsupported","quote":"unsupported","idempotency":"unverified"},
+ "status":"planned"
+}

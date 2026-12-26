@@ -61,6 +61,9 @@ test("worker dispatches a queued SQLite message after restart", async () => {
     );
     db.prepare("INSERT INTO ucs_tenants(id,enabled) VALUES('a',1)").run();
     db.prepare(
+      "INSERT INTO ucs_settings(tenant_id,enabled) VALUES('a',1)",
+    ).run();
+    db.prepare(
       "INSERT INTO ucs_provider_accounts(tenant_id,id,provider_id,label,public_config_json,active,webhook_ref) VALUES('a','mock','mock','Mock','{}',1,'a-mock')",
     ).run();
     const provider = mockProvider();

@@ -6,9 +6,9 @@ tags: [architecture, sms, sdk, typescript]
 ---
 # Universal Communication SDK — Architecture & SDS
 
-> **Implementation update (2026-12-26):** An alpha manual SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, a Node worker loop and a thin authenticated HTTP/Next.js bridge. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
+> **Implementation update (2026-12-26):** An alpha manual SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, a Node worker loop and an authenticated HTTP/Next.js bridge. A local [Next.js + SQLite example](apps/demo-nextjs/README.md) runs these packages with host-owned users and sessions. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
 
-Package and release work uses the confirmed `@mobinkaram` npm scope. See the [release guide](RELEASE_GUIDE.md) for build checks, Changesets, and publishing gates. No package has been published.
+Package and release work uses the confirmed `@mobinkaram` npm scope. Kavenegar, SMS.ir, IPPanel Edge and Mediana single-text adapters now exist with mocked transport tests against official REST documentation; live behavior is unverified. See the [release guide](RELEASE_GUIDE.md) for build checks, Changesets, and publishing gates. No package has been published.
 
 > [!important] وضعیت
 > این مخزن شامل مشخصات طراحی و پیاده‌سازی اولیهٔ mock/SQLite است، نه SDK آمادهٔ ارسال پیامک واقعی. هیچ حساب واقعی، سرور تولید یا اپلیکیشن موجود تغییر نکرده است. همهٔ Adapterهای خارجی و UI برنامه‌ریزی‌شده‌اند.
@@ -33,7 +33,8 @@ Package and release work uses the confirmed `@mobinkaram` npm scope. See the [re
 | SQLite/Memory/Mock و HTTP/Next.js bridge | پیاده‌سازی اولیه و تست متمرکز؛ نصب در میزبان آزمایش نشده |
 | Provider خارجی | برنامه‌ریزی‌شده |
 | Node worker loop | پیاده‌سازی و تست با SQLite موقت؛ سرویس مستقل و استقرار آزمایش نشده |
-| UI، CLI، SDK قابل نصب از رجیستری | برنامه‌ریزی‌شده |
+| UI نمونهٔ Next.js | اجرا و تست HTTP با Mock؛ بازبینی مرورگر انجام نشده |
+| UI کتابخانه‌ای، CLI، SDK قابل نصب از رجیستری | برنامه‌ریزی‌شده |
 | تست شبکه و ارسال واقعی | انجام نشده |
 
 نام پکیج‌ها پیشنهادی است. انتخاب نسخه دقیق runtime، ORM و UI به پروژه میزبان واگذار شده است.

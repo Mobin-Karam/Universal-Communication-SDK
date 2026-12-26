@@ -4,14 +4,14 @@ The Universal Communication SDK is an alpha work in progress. No package is appr
 
 ## Current package set
 
-`@mobinkaram/ucs-core`, `@mobinkaram/ucs-provider-mock`, `@mobinkaram/ucs-storage-memory`, `@mobinkaram/ucs-storage-sqlite`, `@mobinkaram/ucs-server-http`, `@mobinkaram/ucs-nextjs`, and `@mobinkaram/ucs-node` have built ESM and declaration exports. `@mobinkaram/ucs-contracts` is a private design contract package and is excluded from public release until its API is aligned with the runtime.
+`@mobinkaram/ucs-core`, `@mobinkaram/ucs-provider-mock`, `@mobinkaram/ucs-provider-kavenegar`, `@mobinkaram/ucs-provider-smsir`, `@mobinkaram/ucs-provider-ippanel`, `@mobinkaram/ucs-provider-mediana`, `@mobinkaram/ucs-storage-memory`, `@mobinkaram/ucs-storage-sqlite`, `@mobinkaram/ucs-server-http`, `@mobinkaram/ucs-nextjs`, and `@mobinkaram/ucs-node` have built ESM and declaration exports. The four external providers have documentation-based tests only, with no live validation. `@mobinkaram/ucs-contracts` is a private design contract package and is excluded from public release until its API is aligned with the runtime.
 
 ## Required gates
 
-1. Finish and verify the SMS product requirements in [implementation status](IMPLEMENTATION_STATUS.md), including account and secret management, automation, scheduling, delivery reconciliation, UI, and host integration. Run authorized live provider checks only with consenting recipients and an approved spending cap.
+1. Finish and verify the SMS product requirements in [implementation status](IMPLEMENTATION_STATUS.md), including provider routing from encrypted accounts, automation, scheduling, delivery reconciliation, UI, and host integration. Run authorized live provider checks only with consenting recipients and an approved spending cap.
 2. Complete the security review, documentation build, package compatibility tests, and release notes. MIT is the approved license and must be included in every tarball. Record verified evidence in `release-readiness.json`; keep a gate false until the evidence exists.
 3. Add a Changeset for package API changes. Use `corepack pnpm changeset status`, then `corepack pnpm version-packages` in a reviewable release PR. Keep prerelease versions and the `next` dist-tag until production readiness is proven. Review SemVer, OpenAPI and migration changes together.
-4. Run `corepack pnpm install --frozen-lockfile`, `corepack pnpm format:check`, `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm validate:design`, `corepack pnpm build`, `corepack pnpm validate:packages`, `corepack pnpm test:consumer`, and `corepack pnpm audit --prod --audit-level high`.
+4. Run `corepack pnpm install --frozen-lockfile`, `corepack pnpm format:check`, `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm validate:design`, `corepack pnpm build`, `corepack pnpm validate:packages`, `corepack pnpm test:consumer`, `corepack pnpm test:nextjs-consumer`, and `corepack pnpm audit --prod --audit-level high`.
 5. Inspect every tarball and its dependency graph. Check for secrets, user data, private configuration, source files, and unintentional dependencies. Verify independent imports and declarations in clean consumers using the target Node and Next.js versions.
 6. After all gates pass, remove `private: true` from approved packages in the release PR. Keep the root workspace and design-only contracts private. Do not publish a package whose support claim exceeds its tests.
 

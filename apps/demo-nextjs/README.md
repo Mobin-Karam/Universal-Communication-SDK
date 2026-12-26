@@ -1,0 +1,15 @@
+# Next.js + SQLite mock SMS example
+
+This is a local integration example, not a production SMS application. It has a host-owned `demo_users`/`demo_sessions` schema beside the SDK's `ucs_*` tables, an App Router login and dashboard, an authenticated REST route, and a separate Node worker. The only provider is `@mobinkaram/ucs-provider-mock`; no SMS is sent externally.
+
+## Run locally
+
+1. Build the SDK packages from the repository root with `corepack pnpm build`.
+2. Set the variables shown in `.env.example` in your shell. Choose a **new absolute** database path and a **new absolute** backup path in an existing directory. Use a unique local password and session secret. Keep them out of source control.
+3. Run `corepack pnpm --filter @mobinkaram/ucs-demo-nextjs run setup`. Setup refuses an existing database or backup file, creates host tables and a mock account, backs up the new database, then applies the SDK migration. It never migrates on a request path.
+4. Run `corepack pnpm --filter @mobinkaram/ucs-demo-nextjs run dev` and open the local URL. Sign in as `admin` with `UCS_DEMO_ADMIN_PASSWORD`.
+5. In another terminal with the same environment, run `corepack pnpm --filter @mobinkaram/ucs-demo-nextjs run worker`. Queue a message in the UI and refresh history to see `submitted`. This means the mock accepted it, not that it was delivered.
+
+`UCS_DEMO_COOKIE_SECURE=true` is required when serving over HTTPS. The default local HTTP setting leaves this flag false. The host owns session policy, rate limiting, backup retention, and process supervision. This example does not provide production credential storage or live provider configuration.
+
+From the repository root, `corepack pnpm test:nextjs-consumer` installs the built SDK tarballs into a fresh copy of this app, builds Next.js, creates a disposable SQLite database, and checks authentication, CSRF, idempotency, mock dispatch, and history through the running HTTP route.

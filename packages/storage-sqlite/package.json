@@ -15,7 +15,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup src/index.ts --format esm --dts --clean --external @mobinkaram/ucs-core"
+    "build": "node scripts/generate-migration.mjs && tsup src/index.ts --format esm --dts --clean --external @mobinkaram/ucs-core"
   },
   "dependencies": {
     "@mobinkaram/ucs-core": "workspace:*",

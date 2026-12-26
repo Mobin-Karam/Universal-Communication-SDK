@@ -1,10 +1,13 @@
 # 12 — Implementation guide: Next.js + SQLite
 [[../README]]
+
+A working mock-only integration is in [the Next.js demo](../apps/demo-nextjs/README.md). Its host tables, authenticated route, and separate worker provide an executable reference. It is not a production integration.
+The demo's `next.config.ts` lists `better-sqlite3` and the SQLite SDK package in `serverExternalPackages`; the SQLite adapter embeds checked migration SQL in its server build so importing it does not read a source file during App Router compilation.
 ## Project inspection
 1. Inspect package.json, App/Pages routes, auth permissions, DB connection/ORM, deployment Docker volume. Do not alter original DB yet.
 2. Choose same DB with prefix ucs_ or separate DB. Bastak Fund context: keep existing financial operations intact; host event outbox same transaction as payment. Do not assume actual schema or driver.
 3. Choose Node runtime (not Edge for native SQLite), host auth, local volume, worker in same host. Runflare deployment facts must be checked in actual account; no platform assumption.
-4. Stage allocate backup, run migration on staging clone (foreign_keys ON), test restore, install and default disabled/mock.
+4. Stage allocate backup, inspect with `sqliteMigrationStatus`, run `applySqliteMigration` on a staging clone after quiescing writers, test restore, install and default disabled/mock. Never run the migration from a request handler.
 ## Target host folders
 ```text
 src/

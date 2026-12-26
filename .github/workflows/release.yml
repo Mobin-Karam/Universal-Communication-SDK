@@ -38,6 +38,7 @@ jobs:
       - run: pnpm build
       - run: pnpm validate:packages
       - run: pnpm test:consumer
+      - run: pnpm test:nextjs-consumer
       - run: pnpm audit --prod --audit-level high
       - name: Publish scoped prerelease packages using npm trusted publishing
         run: node scripts/publish-packages.mjs

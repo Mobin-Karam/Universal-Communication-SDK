@@ -5,6 +5,7 @@ export { createFeatureRegistry } from "./features.ts";
 export type Status =
   | "queued"
   | "processing"
+  | "retry_wait"
   | "submitted"
   | "delivered"
   | "failed"
@@ -45,6 +46,7 @@ export type Attempt = Scope & {
   fence: number;
   startedAt: string;
   outcome?: "accepted" | "rejected" | "unknown";
+  errorCode?: string;
 };
 export interface Tx {
   accountAvailable(accountId: string): boolean;
@@ -60,6 +62,14 @@ export interface Tx {
     status: Status,
     providerId?: string,
   ): boolean;
+  attemptCount(jobId: string): number;
+  reject(
+    jobId: string,
+    fence: number,
+    code: string,
+    retryAt?: string,
+    dead?: boolean,
+  ): boolean;
   recover(now: string): { requeued: number; unknown: number };
 }
 export interface Store {
@@ -67,7 +77,13 @@ export interface Store {
 }
 export type Outcome =
   | { kind: "accepted"; id: string }
-  | { kind: "rejected"; code: string; confirmedNotAccepted: true }
+  | {
+      kind: "rejected";
+      code: string;
+      confirmedNotAccepted: true;
+      retryable?: boolean;
+      retryAfterSeconds?: number;
+    }
   | { kind: "unknown"; code: string };
 export interface Provider {
   send(input: { to: string; text: string; key: string }): Promise<Outcome>;
@@ -122,6 +138,10 @@ export function createCommunicationSDK(input: {
   maySend: (scope: Scope, phone: string, purpose: Intent["purpose"]) => boolean;
   now?: () => string;
   providerTimeoutMs?: number;
+  retryMaxAttempts?: number;
+  retryBaseDelayMs?: number;
+  retryMaxDelayMs?: number;
+  random?: () => number;
 }) {
   const now = input.now ?? (() => new Date().toISOString());
   if (!input.accountId) throw new SdkError("invalid_account");
@@ -132,6 +152,21 @@ export function createCommunicationSDK(input: {
     providerTimeoutMs >= 30_000
   )
     throw new SdkError("invalid_timeout");
+  const maxAttempts = input.retryMaxAttempts ?? 5;
+  const baseDelay = input.retryBaseDelayMs ?? 5_000;
+  const maxDelay = input.retryMaxDelayMs ?? 900_000;
+  if (
+    !Number.isInteger(maxAttempts) ||
+    maxAttempts < 1 ||
+    maxAttempts > 20 ||
+    !Number.isInteger(baseDelay) ||
+    baseDelay < 1 ||
+    !Number.isInteger(maxDelay) ||
+    maxDelay < baseDelay ||
+    maxDelay > 86_400_000
+  )
+    throw new SdkError("invalid_retry_policy");
+  const random = input.random ?? Math.random;
   function requirePermission(actor: Actor, permission: string) {
     if (
       !actor.tenantId ||
@@ -272,12 +307,47 @@ export function createCommunicationSDK(input: {
       } finally {
         if (timer) clearTimeout(timer);
       }
-      const status =
-        outcome.kind === "accepted"
-          ? "submitted"
-          : outcome.kind === "unknown"
-            ? "unknown"
-            : "failed";
+      if (
+        outcome.kind === "rejected" &&
+        outcome.confirmedNotAccepted === true
+      ) {
+        return input.store.transaction(scope, (tx) => {
+          const attempts = tx.attemptCount(job.id);
+          const retry = outcome.retryable === true && attempts < maxAttempts;
+          let retryAt: string | undefined;
+          if (retry) {
+            const jitter = random();
+            if (!Number.isFinite(jitter) || jitter < 0 || jitter >= 1)
+              throw new SdkError("invalid_random");
+            const exponential = Math.min(
+              maxDelay,
+              baseDelay * 2 ** (attempts - 1),
+            );
+            const serverDelay =
+              Number.isFinite(outcome.retryAfterSeconds) &&
+              (outcome.retryAfterSeconds ?? 0) > 0
+                ? (outcome.retryAfterSeconds ?? 0) * 1_000
+                : 0;
+            const delay = Math.min(
+              maxDelay,
+              Math.max(Math.round(exponential * (0.5 + jitter)), serverDelay),
+            );
+            retryAt = new Date(Date.parse(now()) + delay).toISOString();
+          }
+          const code = /^[a-zA-Z0-9_.-]{1,64}$/.test(outcome.code)
+            ? outcome.code
+            : "provider_rejected";
+          const committed = tx.reject(
+            job.id,
+            job.fence,
+            code,
+            retryAt,
+            outcome.retryable === true && !retry,
+          );
+          return committed ? (retry ? "retry_wait" : "failed") : "stale";
+        });
+      }
+      const status = outcome.kind === "accepted" ? "submitted" : "unknown";
       const committed = input.store.transaction(scope, (tx) =>
         tx.finish(
           job.id,

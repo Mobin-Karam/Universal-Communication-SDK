@@ -105,6 +105,50 @@ export function memoryStore(): Store {
             });
           return true;
         },
+        attemptCount(jobId) {
+          const job = jobs.get(scoped(scope.tenantId, jobId));
+          if (!job) return 0;
+          return [...attempts.values()].filter(
+            (a) =>
+              a.tenantId === scope.tenantId && a.messageId === job.messageId,
+          ).length;
+        },
+        reject(jobId, fence, code, retryAt, dead = false) {
+          const key = scoped(scope.tenantId, jobId),
+            job = jobs.get(key);
+          if (
+            !job ||
+            job.phase !== "leased" ||
+            job.fence !== fence ||
+            !job.dispatchStarted
+          )
+            return false;
+          const message = tx.message(job.messageId);
+          if (!message) return false;
+          jobs.set(key, {
+            ...job,
+            phase: retryAt ? "ready" : dead ? "dead" : "done",
+            dueAt: retryAt ?? job.dueAt,
+            leaseUntil: undefined,
+            dispatchStarted: false,
+          });
+          messages.set(scoped(scope.tenantId, message.id), {
+            ...message,
+            status: retryAt ? "retry_wait" : "failed",
+          });
+          for (const [attemptKey, attempt] of attempts)
+            if (
+              attempt.tenantId === scope.tenantId &&
+              attempt.messageId === job.messageId &&
+              attempt.fence === fence
+            )
+              attempts.set(attemptKey, {
+                ...attempt,
+                outcome: "rejected",
+                errorCode: code,
+              });
+          return true;
+        },
         finish(jobId, fence, status: Status, providerId?) {
           const key = scoped(scope.tenantId, jobId),
             job = jobs.get(key);

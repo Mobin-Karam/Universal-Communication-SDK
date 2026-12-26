@@ -25,6 +25,9 @@ function fixture() {
   db.exec(migration);
   for (const tenant of ["a", "b"]) {
     db.prepare("INSERT INTO ucs_tenants(id,enabled) VALUES(?,1)").run(tenant);
+    db.prepare("INSERT INTO ucs_settings(tenant_id,enabled) VALUES(?,1)").run(
+      tenant,
+    );
     db.prepare(
       "INSERT INTO ucs_provider_accounts(tenant_id,id,provider_id,label,public_config_json,active,webhook_ref) VALUES(?,'mock','mock','Mock','{}',1,?)",
     ).run(tenant, `${tenant}-mock`);
@@ -42,6 +45,36 @@ const actor = (tenantId: string) => ({
   tenantId,
   actorId: "admin",
   permissions: ["sms.send", "sms.history.read"],
+});
+test("persisted tenant and SDK switches block enqueue and dispatch", async () => {
+  const f = fixture();
+  try {
+    const provider = mockProvider();
+    const sdk = createCommunicationSDK({
+      store: sqliteStore(f.db),
+      provider,
+      accountId: "mock",
+      enabled: () => true,
+      maySend: () => true,
+    });
+    sdk.send(actor("a"), intent, "before-disable");
+    f.db.prepare("UPDATE ucs_settings SET enabled=0 WHERE tenant_id='a'").run();
+    assert.throws(
+      () => sdk.send(actor("a"), intent, "after-disable"),
+      (e: unknown) => e instanceof SdkError && e.code === "account_unavailable",
+    );
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "held");
+    assert.equal(provider.sent.length, 0);
+    f.db.prepare("UPDATE ucs_settings SET enabled=1 WHERE tenant_id='a'").run();
+    f.db.prepare("UPDATE ucs_tenants SET enabled=0 WHERE id='a'").run();
+    assert.throws(
+      () => sdk.send(actor("a"), intent, "tenant-disabled"),
+      (e: unknown) => e instanceof SdkError && e.code === "account_unavailable",
+    );
+    assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  } finally {
+    f.close();
+  }
 });
 const intent = {
   phone: "09123456789",
@@ -147,5 +180,67 @@ test("SQLite rolls back failed insert and recovers ambiguous dispatch as unknown
     assert.equal(sdk.history(actor("a"))[0]?.status, "unknown");
   } finally {
     f.close();
+  }
+});
+test("SQLite persists retry due time, scopes claims, and dead letters exhausted work", async () => {
+  const f = fixture();
+  let db = f.db;
+  let time = Date.parse("2026-01-01T00:00:00.000Z");
+  let calls = 0;
+  const provider = {
+    async send() {
+      calls++;
+      return {
+        kind: "rejected" as const,
+        code: "rate_limit",
+        confirmedNotAccepted: true as const,
+        retryable: true,
+      };
+    },
+  };
+  const create = () =>
+    createCommunicationSDK({
+      store: sqliteStore(db),
+      provider,
+      accountId: "mock",
+      enabled: () => true,
+      maySend: () => true,
+      now: () => new Date(time).toISOString(),
+      random: () => 0.5,
+      retryMaxAttempts: 2,
+    });
+  try {
+    let sdk = create();
+    const message = sdk.send(actor("a"), intent, "retry");
+    sdk.send(actor("b"), intent, "other");
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "retry_wait");
+    assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+    assert.equal(sdk.history(actor("a"))[0]?.status, "retry_wait");
+    assert.equal(sdk.history(actor("b"))[0]?.status, "queued");
+    db.close();
+    db = new Database(f.path);
+    sdk = create();
+    time += 5_000;
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "failed");
+    assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+    assert.equal(calls, 2);
+    assert.equal(sdk.history(actor("a"))[0]?.id, message.id);
+    assert.equal(sdk.history(actor("b"))[0]?.status, "queued");
+    const queue = db
+      .prepare("SELECT phase FROM ucs_queue WHERE tenant_id='a'")
+      .get() as { phase: string };
+    assert.equal(queue.phase, "dead");
+    const attempts = db
+      .prepare(
+        "SELECT outcome,error_code FROM ucs_attempts WHERE tenant_id='a' ORDER BY fence",
+      )
+      .all() as Array<{ outcome: string; error_code: string }>;
+    assert.deepEqual(attempts, [
+      { outcome: "rejected", error_code: "rate_limit" },
+      { outcome: "rejected", error_code: "rate_limit" },
+    ]);
+  } finally {
+    if (db.open) db.close();
+    rmSync(dirname(f.path), { recursive: true, force: true });
   }
 });

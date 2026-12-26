@@ -1,6 +1,13 @@
 import Database from "better-sqlite3";
 export { applySqliteMigration, sqliteMigrationStatus } from "./migrations.ts";
 export type { MigrationStatus } from "./migrations.ts";
+export { sqliteAccountVault } from "./accounts.ts";
+export type {
+  AccountActor,
+  AccountKeyring,
+  AccountSecrets,
+  AccountSummary,
+} from "./accounts.ts";
 import { parseCursor } from "@mobinkaram/ucs-core";
 import type {
   Attempt,
@@ -79,7 +86,7 @@ export function sqliteStore(db: Database.Database): Store {
         accountAvailable(accountId) {
           return !!db
             .prepare(
-              `SELECT 1 FROM ucs_provider_accounts WHERE tenant_id=? AND id=? AND active=1`,
+              `SELECT 1 FROM ucs_provider_accounts a JOIN ucs_tenants t ON t.id=a.tenant_id JOIN ucs_settings s ON s.tenant_id=a.tenant_id WHERE a.tenant_id=? AND a.id=? AND a.active=1 AND t.enabled=1 AND s.enabled=1`,
             )
             .get(tenant, accountId);
         },
@@ -193,6 +200,47 @@ export function sqliteStore(db: Database.Database): Store {
           db.prepare(
             `UPDATE ucs_recipients SET status='processing',updated_at=? WHERE tenant_id=? AND id=?`,
           ).run(attempt.startedAt, tenant, attempt.messageId);
+          return true;
+        },
+        attemptCount(jobId) {
+          const row = db
+            .prepare(
+              `SELECT COUNT(*) AS count FROM ucs_attempts a JOIN ucs_queue q ON q.tenant_id=a.tenant_id AND q.recipient_id=a.recipient_id WHERE q.tenant_id=? AND q.id=?`,
+            )
+            .get(tenant, jobId) as { count: number };
+          return row.count;
+        },
+        reject(jobId, fence, code, retryAt, dead = false) {
+          const job = db
+            .prepare(`SELECT * FROM ucs_queue WHERE tenant_id=? AND id=?`)
+            .get(tenant, jobId) as JobRow | undefined;
+          if (
+            !job ||
+            job.phase !== "leased" ||
+            job.fence !== fence ||
+            !job.dispatch_started
+          )
+            return false;
+          db.prepare(
+            `UPDATE ucs_attempts SET outcome='rejected',error_code=? WHERE tenant_id=? AND recipient_id=? AND fence=?`,
+          ).run(code, tenant, job.recipient_id, fence);
+          db.prepare(
+            `UPDATE ucs_queue SET phase=?,due_at=?,lease_until=NULL,dispatch_started=0 WHERE tenant_id=? AND id=? AND fence=?`,
+          ).run(
+            retryAt ? "ready" : dead ? "dead" : "done",
+            retryAt ?? job.due_at,
+            tenant,
+            jobId,
+            fence,
+          );
+          db.prepare(
+            `UPDATE ucs_recipients SET status=?,updated_at=? WHERE tenant_id=? AND id=?`,
+          ).run(
+            retryAt ? "retry_wait" : "failed",
+            new Date().toISOString(),
+            tenant,
+            job.recipient_id,
+          );
           return true;
         },
         finish(jobId, fence, status: Status, providerId?) {

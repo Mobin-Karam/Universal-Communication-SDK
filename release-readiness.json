@@ -3,7 +3,7 @@
   "securityReview": false,
   "providerVerification": false,
   "localTarballImport": true,
-  "cleanNextJsConsumer": false,
+  "cleanNextJsConsumer": true,
   "documentationBuild": false,
   "npmTrustedPublisherConfigured": false,
   "licenseApproved": true

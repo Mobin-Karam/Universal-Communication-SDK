@@ -1,4 +1,8 @@
-# Examples — illustrative, not executable SDK
+# Examples
+
+The working [Next.js + SQLite mock app](../apps/demo-nextjs/README.md) is under `apps/demo-nextjs`. It uses host-owned users and sessions with the SDK's separate `ucs_*` tables and a separate mock worker. Additional provider and framework examples remain design targets.
+
+## Architecture blueprints (illustrative)
 [Next.js configuration](nextjs-sqlite.config.json) selects 8 feature flags as examples and mock-only provider, module disabled. [Mock manifest](provider.mock.manifest.json) describes intended test behavior, not implementation.
 ## Composition root blueprint
 ```ts

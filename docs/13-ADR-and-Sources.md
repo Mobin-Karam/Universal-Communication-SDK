@@ -16,4 +16,7 @@
 - Next.js route handlers: https://nextjs.org/docs/15/app/getting-started/route-handlers-and-middleware — Web Request/Response routing in App Router; target installed version to verify.
 - SQLite WAL: https://sqlite.org/wal.html — WAL needs same-host access; not multi-host network filesystem.
 - IPPanel: https://ippanelcom.github.io/Edge-Document/docs/ — access keys and auth; https://ippanelcom.github.io/Edge-Document/docs/send/webservice/ and https://ippanelcom.github.io/Edge-Document/docs/send/pattern/ — documented send variants.
-All other provider links in [[05-Adapters-and-Providers]] are discovery candidates from earlier discussion; no real account/test, current version not verified. All architectural decisions proposed, not claims of existing SDK compatibility. No dependency versions pinned yet; implementation must verify official docs for installed versions.
+- Kavenegar: https://kavenegar.com/rest.html — single-text send fields, local ID, response and status codes.
+- SMS.ir: https://sms.ir/rest-api/ — bulk endpoint, authentication header, per-recipient IDs and error codes.
+- Mediana: https://apidoc.mediana.ir/ — published Postman collection for normal SMS request and success envelope.
+Other provider links in [[05-Adapters-and-Providers]] are discovery candidates from earlier discussion. These four provider contracts have fixture-only tests; no real account or live behavior was verified. The docs are versionless and should be rechecked before a release. Architectural decisions are proposed, not claims of universal SDK compatibility.

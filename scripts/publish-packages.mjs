@@ -12,6 +12,10 @@ execFileSync(
 const dirs = [
   "core",
   "provider-mock",
+  "provider-kavenegar",
+  "provider-smsir",
+  "provider-ippanel",
+  "provider-mediana",
   "storage-memory",
   "storage-sqlite",
   "server-http",

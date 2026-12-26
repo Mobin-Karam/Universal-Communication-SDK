@@ -36,7 +36,7 @@ Shared DB may enlist outer tx through host port; separate DB cannot assume atomi
 1. Atomic conditional claim due job, increment fence, leaseUntil. SQLite BEGIN IMMEDIATE or atomic UPDATE RETURNING (verify version).
 2. Recheck enabled/account/consent/schedule/quotas; hold if disabled, cancel suppressed. Commit dispatch marker and attempt before HTTP.
 3. Timeout shorter than lease, renew while valid. HTTP outside DB transaction.
-4. Definitive accept external ID+submitted; confirmed transient reject retry with bounded exponential backoff+jitter (example 5s initial/15min cap/5 attempts); permanent fail terminal. Uncertain → unknown. Expired lease with dispatch marker unknown, without marker requeue. Fence blocks stale writes, not external send. Exactly-once not guaranteed.
+4. Definitive accept external ID+submitted; confirmed transient reject retries with bounded exponential backoff+jitter (default 5s initial/15min cap/5 attempts); exhausted work enters the queue dead-letter phase. A positive provider retry-after hint is honored within the cap. Permanent fail is terminal. Uncertain → unknown and held, never automatically retried. Expired lease with dispatch marker unknown, without marker requeue. Fence blocks stale writes, not external send. Exactly-once not guaranteed. The current runtime implements only this confirmed-rejection retry path; dead-letter review and unknown reconciliation operations are pending.
 5. Poll supported delivery; verified webhook dedupe provider/event; unmatched quarantine. Reconcile unknown before operator-approved fresh send.
 6. Dead-letter alerts, queue depth/oldest age; graceful shutdown stop claim, finish bounded tasks.
 ## SQLite specifics

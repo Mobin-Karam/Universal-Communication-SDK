@@ -7,6 +7,10 @@ const root = resolve(import.meta.dirname, "..");
 const dirs = [
   "core",
   "provider-mock",
+  "provider-kavenegar",
+  "provider-smsir",
+  "provider-ippanel",
+  "provider-mediana",
   "storage-memory",
   "storage-sqlite",
   "server-http",
@@ -15,6 +19,10 @@ const dirs = [
 ];
 const temp = mkdtempSync(join(tmpdir(), "ucs-pack-"));
 const license = readFileSync(join(root, "LICENSE"), "utf8");
+const migration = readFileSync(
+  join(root, "storage", "sqlite", "migrations", "001_initial.sql"),
+  "utf8",
+);
 try {
   for (const dir of dirs) {
     const cwd = join(root, "packages", dir);
@@ -43,6 +51,28 @@ try {
       throw new Error(`Incomplete package metadata: ${dir}`);
     if (readFileSync(join(cwd, "LICENSE"), "utf8") !== license)
       throw new Error(`Package license differs from root: ${dir}`);
+    if (
+      dir.startsWith("provider-") &&
+      dir !== "provider-mock" &&
+      source.browser !== false
+    )
+      throw new Error(`${dir} package must remain server-only`);
+    if (
+      dir === "storage-sqlite" &&
+      readFileSync(join(cwd, "migrations", "001_initial.sql"), "utf8") !==
+        migration
+    )
+      throw new Error("Packaged SQLite migration differs from canonical SQL");
+    if (dir === "storage-sqlite") {
+      const generated = `// Generated from migrations/001_initial.sql. Do not edit by hand.\nexport const initialMigrationSql = ${JSON.stringify(migration)};\n`;
+      if (
+        readFileSync(
+          join(cwd, "src", "migration-source.generated.ts"),
+          "utf8",
+        ) !== generated
+      )
+        throw new Error("Generated migration source is out of sync");
+    }
     execFileSync("corepack", ["pnpm", "pack", "--pack-destination", temp], {
       cwd,
       stdio: "pipe",
@@ -65,7 +95,7 @@ try {
     if (
       entries.some(
         (entry) =>
-          !/^package\/(package\.json|LICENSE|dist\/index\.(js|d\.ts))$/.test(
+          !/^package\/(package\.json|LICENSE|README\.md|migrations\/001_initial\.sql|dist\/index\.(js|d\.ts))$/.test(
             entry,
           ),
       )
@@ -80,6 +110,19 @@ try {
     );
     if (packedLicense !== license)
       throw new Error(`Incorrect packed license: ${archive}`);
+    if (archive.includes("ucs-storage-sqlite-")) {
+      if (!entries.includes("package/migrations/001_initial.sql"))
+        throw new Error("Missing packed SQLite migration");
+      const packedMigration = execFileSync(
+        "tar",
+        ["-xOzf", path, "package/migrations/001_initial.sql"],
+        { encoding: "utf8" },
+      );
+      if (packedMigration !== migration)
+        throw new Error("Incorrect packed SQLite migration");
+    } else if (entries.includes("package/migrations/001_initial.sql")) {
+      throw new Error(`Unexpected migration in ${archive}`);
+    }
     const packed = JSON.parse(
       execFileSync("tar", ["-xOzf", path, "package/package.json"], {
         encoding: "utf8",

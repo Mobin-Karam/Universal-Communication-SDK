@@ -132,3 +132,89 @@ test("provider timeout becomes unknown without another dispatch", async () => {
   assert.equal(await sdk.processOne({ tenantId: "a" }), null);
   assert.equal(calls, 1);
 });
+test("confirmed transient rejection waits, retries with a cap, then dead letters", async () => {
+  let time = Date.parse("2026-01-01T00:00:00.000Z");
+  let calls = 0;
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    accountId: "mock",
+    enabled: () => true,
+    maySend: () => true,
+    now: () => new Date(time).toISOString(),
+    random: () => 0.5,
+    retryMaxAttempts: 3,
+    provider: {
+      async send() {
+        calls++;
+        return {
+          kind: "rejected",
+          code: "busy",
+          confirmedNotAccepted: true,
+          retryable: true,
+        };
+      },
+    },
+  });
+  sdk.send(
+    actor("a"),
+    { phone: "09123456789", text: "Hello", purpose: "transactional" },
+    "retry",
+  );
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "retry_wait");
+  assert.equal(sdk.history(actor("a"))[0]?.status, "retry_wait");
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  time += 5_000;
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "retry_wait");
+  time += 10_000;
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "failed");
+  time += 1_000_000;
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  assert.equal(calls, 3);
+});
+test("permanent rejection is terminal and missing confirmation is held", async () => {
+  for (const confirmed of [true, false]) {
+    let calls = 0;
+    const sdk = createCommunicationSDK({
+      store: memoryStore(),
+      accountId: "mock",
+      enabled: () => true,
+      maySend: () => true,
+      provider: {
+        async send() {
+          calls++;
+          return {
+            kind: "rejected",
+            code: "no",
+            confirmedNotAccepted: confirmed,
+            retryable: true,
+          } as never;
+        },
+      },
+    });
+    sdk.send(
+      actor("a"),
+      { phone: "09123456789", text: "Hello", purpose: "transactional" },
+      "k",
+    );
+    assert.equal(
+      await sdk.processOne({ tenantId: "a" }),
+      confirmed ? "retry_wait" : "unknown",
+    );
+    if (!confirmed) assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+    assert.equal(calls, 1);
+  }
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider: mockProvider("reject"),
+    accountId: "mock",
+    enabled: () => true,
+    maySend: () => true,
+  });
+  sdk.send(
+    actor("a"),
+    { phone: "09123456789", text: "Hello", purpose: "transactional" },
+    "k",
+  );
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "failed");
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+});

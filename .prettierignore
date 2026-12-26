@@ -1,0 +1,3 @@
+packages/storage-sqlite/src/migration-source.generated.ts
+apps/demo-nextjs/.next/
+apps/demo-nextjs/next-env.d.ts

@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
 import Database from "better-sqlite3";
+import { initialMigrationSql } from "./migration-source.generated.ts";
 
 const version = 1;
-const sql = readFileSync(
-  new URL("../migrations/001_initial.sql", import.meta.url),
-  "utf8",
-);
+const sql = initialMigrationSql;
 const checksum = createHash("sha256").update(sql).digest("hex");
+const requiredTables = [...sql.matchAll(/\bCREATE TABLE (ucs_\w+)/g)].map(
+  (match) => match[1],
+);
 const confirmation = "APPLY_UCS_001";
 
 export type MigrationStatus = {
@@ -21,7 +22,7 @@ export type MigrationStatus = {
 export function sqliteMigrationStatus(db: Database.Database): MigrationStatus {
   const tables = db
     .prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'ucs_%' ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'ucs_*' ORDER BY name",
     )
     .all() as { name: string }[];
   const hasLedger = tables.some(
@@ -40,6 +41,9 @@ export function sqliteMigrationStatus(db: Database.Database): MigrationStatus {
     throw new Error("ucs_schema_version_unknown");
   if (rows[0].checksum !== checksum)
     throw new Error("ucs_schema_checksum_mismatch");
+  const names = new Set(tables.map((table) => table.name));
+  if (requiredTables.some((table) => !names.has(table)))
+    throw new Error("ucs_schema_incomplete");
   return { version, checksum, state: "applied" };
 }
 

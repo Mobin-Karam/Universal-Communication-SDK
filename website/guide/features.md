@@ -1,0 +1,10 @@
+---
+title: Feature configuration
+description: Feature dependencies, flags, and the current implementation boundary.
+---
+
+# Feature configuration
+
+The feature manifest lists messaging, queue, scheduler, automation, contacts, templates, delivery, and other modules. It is an architecture contract, not proof that each module runs today. The alpha runtime has one manual text path plus queue, mock provider, and history.
+
+Backend authorization and tenant scope are mandatory regardless of UI visibility. A disabled feature must fail at the API boundary. See the [feature catalog](/reference/04-Feature-Catalog) and [manifest JSON](https://github.com/Mobin-Karam/Universal-Communication-SDK/blob/main/schemas/features.json).

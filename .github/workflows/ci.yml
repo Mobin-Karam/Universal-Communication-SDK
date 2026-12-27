@@ -23,6 +23,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm validate:design
+      - run: pnpm docs:build
       - run: pnpm build
       - run: pnpm validate:packages
       - run: pnpm test:consumer

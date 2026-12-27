@@ -9,3 +9,8 @@ dist/
 .env
 .env.*
 !.env.example
+website/.vitepress/cache/
+website/.vitepress/.temp/
+website/.vitepress/dist/
+website/reference/
+website/status.md

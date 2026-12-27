@@ -6,6 +6,8 @@ tags: [architecture, sms, sdk, typescript]
 ---
 # Universal Communication SDK — Architecture & SDS
 
+[Documentation website](https://mobin-karam.github.io/Universal-Communication-SDK/) · [Mock lab](https://mobin-karam.github.io/Universal-Communication-SDK/lab)
+
 > **Implementation update (2026-12-26):** An alpha manual SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, a Node worker loop and an authenticated HTTP/Next.js bridge. A local [Next.js + SQLite example](apps/demo-nextjs/README.md) runs these packages with host-owned users and sessions. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
 
 Package and release work uses the confirmed `@mobinkaram` npm scope. Kavenegar, SMS.ir, IPPanel Edge and Mediana single-text adapters now exist with mocked transport tests against official REST documentation; live behavior is unverified. See the [release guide](RELEASE_GUIDE.md) for build checks, Changesets, and publishing gates. No package has been published.

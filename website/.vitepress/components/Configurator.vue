@@ -47,9 +47,10 @@ const packages = computed(() => [
   "@mobinkaram/ucs-core",
   `@mobinkaram/ucs-storage-${storage.value}`,
   `@mobinkaram/ucs-provider-${provider.value}`,
+  "@mobinkaram/ucs-node",
   ...(integration.value === "nextjs"
     ? ["@mobinkaram/ucs-server-http", "@mobinkaram/ucs-nextjs"]
-    : ["@mobinkaram/ucs-node"]),
+    : []),
 ]);
 const plan = computed(() =>
   JSON.stringify(
@@ -159,6 +160,13 @@ async function copyPlan() {
       <p v-if="provider === 'mediana'" class="ucs-config-warning">
         Mediana has mocked adapter tests only. Live account behavior is
         unverified.
+      </p>
+      <p
+        v-if="provider === 'mediana' && storage === 'memory'"
+        class="ucs-config-warning"
+      >
+        This combination cannot persist encrypted Mediana accounts. Select
+        SQLite to plan a durable Mediana integration.
       </p>
       <p v-if="planned.length" class="ucs-config-warning">
         Planned modules selected:

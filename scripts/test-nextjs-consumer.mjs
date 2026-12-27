@@ -247,6 +247,31 @@ try {
   )
     throw new Error("Queued history missing");
 
+  const scheduledAt = new Date(Date.now() + 300_000).toISOString();
+  const scheduled = await fetch(`${origin}${path}`, {
+    method: "POST",
+    headers: { ...headers, "Idempotency-Key": "nextjs-scheduled-test" },
+    body: JSON.stringify({
+      channel: "sms",
+      recipients: [{ type: "phone", phone: "09123456789" }],
+      content: { kind: "text", text: "Scheduled mock test" },
+      purpose: "transactional",
+      sendAt: scheduledAt,
+    }),
+  });
+  if (scheduled.status !== 202)
+    throw new Error(`Scheduled request failed: ${scheduled.status}`);
+  const scheduledId = (await scheduled.json()).data.messageId;
+  const canceled = await fetch(`${origin}${path}/${scheduledId}`, {
+    method: "DELETE",
+    headers,
+  });
+  if (
+    canceled.status !== 200 ||
+    (await canceled.json()).data.status !== "canceled"
+  )
+    throw new Error("Scheduled cancellation failed");
+
   writeFileSync(
     join(app, "worker-smoke.mjs"),
     `import { Database, sqliteStore } from '@mobinkaram/ucs-storage-sqlite';\nimport { createCommunicationSDK } from '@mobinkaram/ucs-core';\nimport { mockProvider } from '@mobinkaram/ucs-provider-mock';\nimport { sweepWorker } from '@mobinkaram/ucs-node';\nconst db = new Database(process.env.UCS_DEMO_DB_PATH);\nconst sdk = createCommunicationSDK({ store: sqliteStore(db), provider: mockProvider(), accountId: 'mock', enabled: () => true, maySend: () => true });\nconst sweep = await sweepWorker({sdk,tenants:['demo'],onError:()=>{throw new Error('worker failed')}});\nif (sweep.processed !== 1) throw new Error('mock dispatch failed');\ndb.close();\n`,
@@ -255,7 +280,7 @@ try {
   const after = await fetch(`${origin}${path}`, { headers: historyHeaders });
   if (
     after.status !== 200 ||
-    !(await after.json()).data.items[0]?.statusCounts.submitted
+    !(await after.json()).data.items.some((item) => item.statusCounts.submitted)
   )
     throw new Error("Submitted history missing");
   const updatedDashboard = await fetch(origin, { headers: historyHeaders });
@@ -265,7 +290,7 @@ try {
   )
     throw new Error("Dashboard did not show the worker result");
   console.log(
-    "Clean Next.js app built from SDK tarballs and passed login, rendered dashboard, authenticated mock send, CSRF, idempotency, worker, and history checks.",
+    "Clean Next.js app built from SDK tarballs and passed login, rendered dashboard, authenticated mock send, scheduling/cancellation, CSRF, idempotency, worker, and history checks.",
   );
 } finally {
   if (server && server.exitCode === null) {

@@ -33,6 +33,7 @@ export function getCommunication() {
     provider,
     accountId: "mock",
     enabled: () => true,
+    scheduleEnabled: () => true,
     maySend: (scope, phone, purpose) =>
       !db
         .prepare(

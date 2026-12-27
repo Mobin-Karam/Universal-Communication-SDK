@@ -21,7 +21,7 @@
     "/messages": {
       "post": {
         "operationId": "sendSms",
-        "x-implementation-status": "alpha-partial: immediate single phone text only; other SendRequest variants rejected",
+        "x-implementation-status": "alpha-partial: one phone text, immediate or canonical UTC sendAt with scheduler permission and feature flag; other variants rejected",
         "x-permission": "sms.send",
         "responses": {
           "202": {
@@ -30,10 +30,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
+                  "required": ["data", "requestId"],
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/Queued"
@@ -90,10 +87,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
+                  "required": ["data", "requestId"],
                   "properties": {
                     "data": {
                       "type": "object",
@@ -142,10 +136,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
+                  "required": ["data", "requestId"],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -192,10 +183,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
+                  "required": ["data", "requestId"],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -235,10 +223,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
+                  "required": ["data", "requestId"],
                   "properties": {
                     "data": {
                       "type": "object"
@@ -275,10 +260,7 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
+                  "required": ["data", "requestId"],
                   "properties": {
                     "data": {
                       "type": "array",
@@ -329,13 +311,69 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": [
-                    "data",
-                    "requestId"
-                  ],
+                  "required": ["data", "requestId"],
                   "properties": {
                     "data": {
                       "type": "object"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/messages/{messageId}": {
+      "delete": {
+        "operationId": "cancelQueuedSms",
+        "x-implementation-status": "alpha-partial: queued, unclaimed message only; own actor or sms.admin",
+        "x-permission": "sms.schedule",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Queued SMS canceled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "requestId"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["messageId", "status"],
+                      "properties": {
+                        "messageId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "const": "canceled"
+                        }
+                      }
                     },
                     "requestId": {
                       "type": "string"
@@ -363,10 +401,7 @@
     "schemas": {
       "Error": {
         "type": "object",
-        "required": [
-          "error",
-          "requestId"
-        ],
+        "required": ["error", "requestId"],
         "properties": {
           "requestId": {
             "type": "string",
@@ -374,10 +409,7 @@
           },
           "error": {
             "type": "object",
-            "required": [
-              "code",
-              "message"
-            ],
+            "required": ["code", "message"],
             "properties": {
               "code": {
                 "type": "string",
@@ -395,10 +427,7 @@
         "oneOf": [
           {
             "type": "object",
-            "required": [
-              "type",
-              "id"
-            ],
+            "required": ["type", "id"],
             "properties": {
               "type": {
                 "const": "contact"
@@ -411,10 +440,7 @@
           },
           {
             "type": "object",
-            "required": [
-              "type",
-              "phone"
-            ],
+            "required": ["type", "phone"],
             "properties": {
               "type": {
                 "const": "phone"
@@ -431,10 +457,7 @@
         "oneOf": [
           {
             "type": "object",
-            "required": [
-              "kind",
-              "text"
-            ],
+            "required": ["kind", "text"],
             "properties": {
               "kind": {
                 "const": "text"
@@ -447,11 +470,7 @@
           },
           {
             "type": "object",
-            "required": [
-              "kind",
-              "templateVersionId",
-              "values"
-            ],
+            "required": ["kind", "templateVersionId", "values"],
             "properties": {
               "kind": {
                 "const": "pattern"
@@ -473,22 +492,14 @@
       },
       "SendRequest": {
         "type": "object",
-        "description": "Design contract. Alpha HTTP runtime currently accepts exactly one phone recipient, text content, and immediate dispatch only.",
-        "required": [
-          "channel",
-          "purpose",
-          "recipients",
-          "content"
-        ],
+        "description": "Design contract. Alpha HTTP runtime accepts exactly one phone recipient and text content, with optional canonical UTC sendAt up to 365 days ahead when scheduler is enabled.",
+        "required": ["channel", "purpose", "recipients", "content"],
         "properties": {
           "channel": {
             "const": "sms"
           },
           "purpose": {
-            "enum": [
-              "transactional",
-              "marketing"
-            ]
+            "enum": ["transactional", "marketing"]
           },
           "recipients": {
             "type": "array",
@@ -512,10 +523,7 @@
       },
       "Queued": {
         "type": "object",
-        "required": [
-          "messageId",
-          "status"
-        ],
+        "required": ["messageId", "status"],
         "properties": {
           "messageId": {
             "type": "string",

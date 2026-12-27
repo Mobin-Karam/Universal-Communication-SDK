@@ -13,11 +13,12 @@ Prefix /api/ucs/v1/sms. Server session or scoped service token; tenant derived s
 | POST | /accounts/:id/activate | sms.providers.manage |
 | GET | /accounts/:id/balance | sms.providers.read |
 | POST | /messages/preview | sms.send |
-| POST | /messages | sms.send; Idempotency-Key |
+| POST | /messages | sms.send; Idempotency-Key; sms.schedule and enabled scheduler for sendAt |
+| DELETE | /messages/:id | sms.schedule; own queued message or sms.admin; CSRF |
 | POST | /messages/bulk | sms.bulk |
 | GET | /messages | sms.history.read |
 | GET | /messages/:id | sms.history.read |
-| POST | /messages/:id/cancel | sms.queue.manage |
+| POST | /messages/:id/cancel | planned queue administration; not the alpha cancellation route |
 | POST | /recipients/:id/reconcile | sms.queue.manage |
 | POST | /recipients/:id/resend | sms.send; new key |
 | GET/POST/PATCH | /contacts,/groups | sms.contacts.manage |
@@ -33,4 +34,6 @@ Prefix /api/ucs/v1/sms. Server session or scoped service token; tenant derived s
 | POST | /internal/jobs/process | service auth |
 | POST | /internal/events | service auth |
 202 queued response {data:{messageId:"msg_123",status:"queued"},requestId:"req_123"} not delivery. Idempotency-Key stable logical intent; conflicting canonical hash 409. 400 malformed,401 missing auth,403 permission,404 scoped missing,409 conflict/disabled,422 validation,429 quota,503 unavailable. Retry-After known throttle.
+
+The alpha handler accepts one explicit phone, text content, and optional `sendAt` in canonical UTC `YYYY-MM-DDTHH:mm:ss.sssZ` form, at most 365 days ahead. The host must explicitly enable scheduling; the durable queue waits until due. `DELETE /messages/:id` cancels only a queued, unclaimed item and requires `sms.schedule`, own-message scope (or `sms.admin`), and CSRF. Recurrence, bulk and account selection remain planned.
 Webhook opaque accountRef lookup trusted mapping; verify raw bytes before parse, limit body, replay dedupe. Without verifiable signature/token use polling or quarantine. Acknowledge only after durable event. [OpenAPI starter](../schemas/openapi.json) covers critical endpoints; rest planned.

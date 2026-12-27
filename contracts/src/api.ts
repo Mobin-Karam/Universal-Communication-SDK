@@ -7,6 +7,10 @@ export interface Queued {
   messageId: Id;
   status: "queued";
 }
+export interface Canceled {
+  messageId: Id;
+  status: "canceled";
+}
 export interface MessageSummary {
   id: Id;
   statusCounts: Partial<Record<RecipientStatus, number>>;
@@ -22,6 +26,7 @@ export interface PublicAccount {
 }
 export interface SmsClient {
   send(body: SendRequest, idempotencyKey: string): Promise<Envelope<Queued>>;
+  cancel(messageId: Id): Promise<Envelope<Canceled>>;
   history(cursor?: string): Promise<Envelope<Page<MessageSummary>>>;
   providers(): Promise<Envelope<ProviderManifest[]>>;
   accounts(): Promise<Envelope<PublicAccount[]>>;

@@ -4,6 +4,7 @@ import { messageCursor, SdkError } from "@mobinkaram/ucs-core";
 
 type Service = {
   send(actor: Actor, intent: Intent, key: string): { id: string };
+  cancel(actor: Actor, messageId: string): { id: string; status: "canceled" };
   history(actor: Actor, limit?: number, before?: string): Message[];
 };
 export function createHttpHandler(input: {
@@ -22,7 +23,11 @@ export function createHttpHandler(input: {
       );
     try {
       const url = new URL(request.url);
-      if (url.pathname !== `${prefix}/messages`)
+      const messagePath = `${prefix}/messages`;
+      const cancelId = url.pathname.startsWith(`${messagePath}/`)
+        ? url.pathname.slice(messagePath.length + 1)
+        : null;
+      if (url.pathname !== messagePath && cancelId === null)
         return respond(404, {
           error: { code: "not_found", message: "Not found" },
         });
@@ -31,6 +36,26 @@ export function createHttpHandler(input: {
         return respond(401, {
           error: { code: "unauthorized", message: "Authentication required" },
         });
+      if (cancelId !== null) {
+        if (request.method !== "DELETE")
+          return respond(405, {
+            error: {
+              code: "method_not_allowed",
+              message: "Method not allowed",
+            },
+          });
+        if (!(await input.verifyCsrf(request)))
+          return respond(403, {
+            error: {
+              code: "csrf_failed",
+              message: "Request verification failed",
+            },
+          });
+        const message = input.sdk.cancel(actor, cancelId);
+        return respond(200, {
+          data: { messageId: message.id, status: "canceled" },
+        });
+      }
       if (request.method === "GET") {
         const limit = url.searchParams.has("limit")
           ? Number(url.searchParams.get("limit"))
@@ -96,14 +121,19 @@ export function createHttpHandler(input: {
         !content ||
         content.kind !== "text" ||
         typeof content.text !== "string" ||
-        value.sendAt !== undefined ||
+        (value.sendAt !== undefined && typeof value.sendAt !== "string") ||
         value.accountId !== undefined ||
         (value.purpose !== "transactional" && value.purpose !== "marketing")
       )
         throw new SdkError("unsupported_request");
       const message = input.sdk.send(
         actor,
-        { phone: recipient.phone, text: content.text, purpose: value.purpose },
+        {
+          phone: recipient.phone,
+          text: content.text,
+          purpose: value.purpose,
+          sendAt: value.sendAt as string | undefined,
+        },
         key,
       );
       return respond(202, {
@@ -116,11 +146,13 @@ export function createHttpHandler(input: {
         code === "feature_disabled" ||
         code === "suppressed"
           ? 403
-          : code === "idempotency_conflict"
+          : code === "idempotency_conflict" || code === "cancel_conflict"
             ? 409
-            : code === "internal_error"
-              ? 500
-              : 400;
+            : code === "not_found"
+              ? 404
+              : code === "internal_error"
+                ? 500
+                : 400;
       return respond(status, {
         error: {
           code,

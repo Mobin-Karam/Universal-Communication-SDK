@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { createCommunicationSDK } from "../../core/src/index.ts";
+import { medianaProvider } from "../../provider-mediana/src/index.ts";
 import { Database, sqliteAccountVault } from "../src/index.ts";
+import { sqliteStore } from "../src/index.ts";
 
 const migration = readFileSync(
   fileURLToPath(
@@ -154,6 +157,80 @@ test("credential rotation uses optimistic versioning and an authenticated key re
           .get() as { n: number }
       ).n,
       4,
+    );
+  } finally {
+    f.close();
+  }
+});
+
+test("worker resolves the active Mediana account per dispatch and picks up rotated credentials", async () => {
+  const f = fixture();
+  try {
+    const vault = sqliteAccountVault(f.db, {
+      currentVersion: "v1",
+      keys: { v1: randomBytes(32) },
+    });
+    const created = vault.create(admin("a"), {
+      id: "primary",
+      providerId: "mediana",
+      label: "Mediana",
+      publicConfig: { sendingNumber: "9890009999" },
+      credentials: { apiKey: "FIRSTKEY" },
+    });
+    vault.activate(admin("a"), "primary", created.version);
+    const keys: string[] = [];
+    const sdk = createCommunicationSDK({
+      store: sqliteStore(f.db),
+      accountId: "primary",
+      providerFor: ({ tenantId, accountId }) => {
+        const account = vault.loadActive(tenantId, accountId);
+        if (!account || account.providerId !== "mediana") return null;
+        return medianaProvider({
+          apiKey: account.credentials.apiKey!,
+          sendingNumber: account.publicConfig.sendingNumber!,
+          fetch: async (_url, init) => {
+            keys.push((init?.headers as Record<string, string>)["X-API-KEY"]!);
+            return new Response(
+              JSON.stringify({
+                meta: { code: "OK" },
+                data: {
+                  succeed: true,
+                  smsItems: [
+                    { smsItemId: `item-${keys.length}`, isInBlackList: false },
+                  ],
+                },
+              }),
+              { status: 200 },
+            );
+          },
+        });
+      },
+      enabled: () => true,
+      maySend: () => true,
+    });
+    const sender = {
+      tenantId: "a",
+      actorId: "sender",
+      permissions: ["sms.send"],
+    };
+    const intent = {
+      phone: "09123456789",
+      text: "Test",
+      purpose: "transactional" as const,
+    };
+    sdk.send(sender, intent, "first");
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "submitted");
+    const current = vault.list(admin("a"))[0]!;
+    vault.rotateCredentials(admin("a"), "primary", current.version, {
+      apiKey: "SECONDKEY",
+    });
+    sdk.send(sender, intent, "second");
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "submitted");
+    assert.deepEqual(keys, ["FIRSTKEY", "SECONDKEY"]);
+    vault.deactivate(admin("a"), "primary", current.version + 1);
+    assert.throws(
+      () => sdk.send(sender, intent, "third"),
+      /account_unavailable/,
     );
   } finally {
     f.close();

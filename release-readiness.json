@@ -4,7 +4,7 @@
   "providerVerification": false,
   "localTarballImport": true,
   "cleanNextJsConsumer": true,
-  "documentationBuild": false,
+  "documentationBuild": true,
   "npmTrustedPublisherConfigured": false,
   "licenseApproved": true
 }

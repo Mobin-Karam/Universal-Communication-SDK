@@ -89,7 +89,7 @@
       "sms.schedule"
     ],
     "capabilitiesAny": [],
-    "status": "planned"
+    "status": "alpha-partial"
   },
   {
     "id": "queue",

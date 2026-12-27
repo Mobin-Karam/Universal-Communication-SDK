@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 const handlers = createNextRouteHandlers({
   sdk: {
     send: (actor, intent, key) => getCommunication().send(actor, intent, key),
+    cancel: (actor, messageId) => getCommunication().cancel(actor, messageId),
     history: (actor, limit, before) =>
       getCommunication().history(actor, limit, before),
   },
@@ -17,3 +18,4 @@ const handlers = createNextRouteHandlers({
 
 export const GET = handlers.GET;
 export const POST = handlers.POST;
+export const DELETE = handlers.DELETE;

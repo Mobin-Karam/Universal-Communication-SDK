@@ -30,7 +30,11 @@ try {
   const hash = scryptSync(password, salt, 32).toString("hex");
   db.prepare(
     "INSERT INTO demo_users(id,tenant_id,username,phone,password_salt,password_hash,active,permissions_json) VALUES('admin','demo','admin',NULL,?,?,1,?)",
-  ).run(salt, hash, JSON.stringify(["sms.send", "sms.history.read"]));
+  ).run(
+    salt,
+    hash,
+    JSON.stringify(["sms.send", "sms.schedule", "sms.history.read"]),
+  );
   db.prepare(
     "INSERT INTO demo_users(id,tenant_id,username,phone,password_salt,password_hash,active,permissions_json) VALUES('recipient','demo','recipient',?,?,?,1,'[]')",
   ).run(

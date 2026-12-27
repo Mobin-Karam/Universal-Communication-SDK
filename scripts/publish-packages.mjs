@@ -12,9 +12,6 @@ execFileSync(
 const dirs = [
   "core",
   "provider-mock",
-  "provider-kavenegar",
-  "provider-smsir",
-  "provider-ippanel",
   "provider-mediana",
   "storage-memory",
   "storage-sqlite",
@@ -22,6 +19,20 @@ const dirs = [
   "nextjs",
   "node",
 ];
+for (const dir of [
+  "provider-kavenegar",
+  "provider-smsir",
+  "provider-ippanel",
+]) {
+  const pkg = JSON.parse(
+    readFileSync(
+      resolve(import.meta.dirname, "..", "packages", dir, "package.json"),
+      "utf8",
+    ),
+  );
+  if (pkg.private !== true)
+    throw new Error(`${pkg.name} must remain private for the Mediana release`);
+}
 const packages = [];
 for (const dir of dirs) {
   const cwd = resolve(import.meta.dirname, "..", "packages", dir);

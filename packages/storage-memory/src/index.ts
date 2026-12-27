@@ -44,6 +44,22 @@ export function memoryStore(): Store {
           messages.set(scoped(scope.tenantId, message.id), message);
           jobs.set(scoped(scope.tenantId, job.id), job);
         },
+        cancel(messageId) {
+          const message = tx.message(messageId);
+          if (!message || message.status !== "queued") return false;
+          const job = [...jobs.values()].find(
+            (item) =>
+              item.tenantId === scope.tenantId && item.messageId === messageId,
+          );
+          if (!job || job.phase !== "ready" || job.dispatchStarted)
+            return false;
+          jobs.set(scoped(scope.tenantId, job.id), { ...job, phase: "done" });
+          messages.set(scoped(scope.tenantId, messageId), {
+            ...message,
+            status: "canceled",
+          });
+          return true;
+        },
         list(limit, before) {
           const cursor = parseCursor(before);
           return [...messages.values()]

@@ -129,6 +129,113 @@ test("SQLite enqueue, restart, tenant isolation and idempotency", async () => {
     rmSync(dirname(f.path), { recursive: true, force: true });
   }
 });
+test("SQLite scheduled jobs survive restart and cancellation remains tenant-scoped", async () => {
+  const f = fixture();
+  let db = f.db;
+  let time = Date.parse("2026-01-01T00:00:00.000Z");
+  const provider = mockProvider();
+  const scheduler = (tenantId: string) => ({
+    tenantId,
+    actorId: "admin",
+    permissions: ["sms.send", "sms.schedule", "sms.history.read"],
+  });
+  const makeSdk = () =>
+    createCommunicationSDK({
+      store: sqliteStore(db),
+      provider,
+      accountId: "mock",
+      enabled: () => true,
+      scheduleEnabled: () => true,
+      maySend: () => true,
+      now: () => new Date(time).toISOString(),
+    });
+  try {
+    let sdk = makeSdk();
+    const sendAt = "2026-01-01T00:05:00.000Z";
+    const canceled = sdk.send(
+      scheduler("a"),
+      { ...intent, sendAt },
+      "cancel-me",
+    );
+    const due = sdk.send(scheduler("a"), { ...intent, sendAt }, "deliver-me");
+    assert.equal(
+      (
+        db
+          .prepare(
+            "SELECT due_at FROM ucs_queue WHERE tenant_id='a' AND recipient_id=?",
+          )
+          .get(due.id) as { due_at: string }
+      ).due_at,
+      sendAt,
+    );
+    assert.equal(
+      (
+        db
+          .prepare(
+            "SELECT send_at FROM ucs_messages WHERE tenant_id='a' AND id=?",
+          )
+          .get(due.id) as { send_at: string }
+      ).send_at,
+      sendAt,
+    );
+    db.close();
+    db = new Database(f.path);
+    sdk = makeSdk();
+    assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+    assert.throws(() => sdk.cancel(scheduler("b"), canceled.id), /not_found/);
+    assert.equal(sdk.cancel(scheduler("a"), canceled.id).status, "canceled");
+    time += 300_000;
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "submitted");
+    assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+    assert.equal(provider.sent.length, 1);
+    assert.equal(
+      sdk.history(scheduler("a")).find((row) => row.id === canceled.id)?.status,
+      "canceled",
+    );
+    assert.equal(
+      sdk.history(scheduler("a")).find((row) => row.id === due.id)?.sendAt,
+      sendAt,
+    );
+    assert.throws(() => sdk.cancel(scheduler("a"), due.id), /cancel_conflict/);
+    const leased = sdk.send(
+      scheduler("a"),
+      { ...intent, sendAt: "2026-01-01T00:10:00.000Z" },
+      "lease-race",
+    );
+    time += 300_000;
+    const store = sqliteStore(db);
+    const claimed = store.transaction({ tenantId: "a" }, (tx) =>
+      tx.claim(
+        new Date(time).toISOString(),
+        new Date(time + 30_000).toISOString(),
+      ),
+    );
+    assert.equal(claimed?.messageId, leased.id);
+    assert.throws(
+      () => sdk.cancel(scheduler("a"), leased.id),
+      /cancel_conflict/,
+    );
+    time += 31_000;
+    assert.deepEqual(sdk.recover({ tenantId: "a" }), {
+      requeued: 1,
+      unknown: 0,
+    });
+    assert.equal(sdk.cancel(scheduler("a"), leased.id).status, "canceled");
+    assert.equal(
+      (
+        db
+          .prepare(
+            "SELECT COUNT(*) AS count FROM ucs_audit_logs WHERE tenant_id='a' AND actor_id='admin' AND action='message.canceled'",
+          )
+          .get() as { count: number }
+      ).count,
+      2,
+    );
+  } finally {
+    if (db.open) db.close();
+    rmSync(dirname(f.path), { recursive: true, force: true });
+  }
+});
 test("SQLite rolls back failed insert and recovers ambiguous dispatch as unknown", () => {
   const f = fixture();
   try {

@@ -1,7 +1,15 @@
+import { randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 export { applySqliteMigration, sqliteMigrationStatus } from "./migrations.ts";
 export type { MigrationStatus } from "./migrations.ts";
 export { sqliteAccountVault } from "./accounts.ts";
+export { sqliteDeliveryLedger } from "./delivery.ts";
+export type {
+  DeliveryCandidate,
+  DeliveryEvidence,
+  ReconciliationActor,
+  UnknownCandidate,
+} from "./delivery.ts";
 export type {
   AccountActor,
   AccountKeyring,
@@ -29,6 +37,7 @@ type MessageRow = {
   idempotency_key: string;
   request_hash: string;
   created_at: string;
+  send_at: string | null;
   phone: string;
   status: Status;
   provider_message_id: string | null;
@@ -57,6 +66,7 @@ function mapMessage(row: MessageRow | undefined): Message | null {
     hash: row.request_hash,
     status: row.status,
     createdAt: row.created_at,
+    sendAt: row.send_at ?? undefined,
     providerId: row.provider_message_id ?? undefined,
   };
 }
@@ -81,7 +91,7 @@ export function sqliteStore(db: Database.Database): Store {
     transaction<T>(scope: Scope, fn: (tx: Tx) => T): T {
       if (!scope.tenantId) throw new Error("invalid_tenant");
       const tenant = scope.tenantId;
-      const select = `SELECT m.tenant_id,m.id,m.actor_id,m.account_id,m.content_json,m.purpose,m.idempotency_key,m.request_hash,m.created_at,r.phone,r.status,r.provider_message_id FROM ucs_messages m JOIN ucs_recipients r ON r.tenant_id=m.tenant_id AND r.message_id=m.id WHERE m.tenant_id=?`;
+      const select = `SELECT m.tenant_id,m.id,m.actor_id,m.account_id,m.content_json,m.purpose,m.idempotency_key,m.request_hash,m.created_at,m.send_at,r.phone,r.status,r.provider_message_id FROM ucs_messages m JOIN ucs_recipients r ON r.tenant_id=m.tenant_id AND r.message_id=m.id WHERE m.tenant_id=?`;
       const tx: Tx = {
         accountAvailable(accountId) {
           return !!db
@@ -104,7 +114,7 @@ export function sqliteStore(db: Database.Database): Store {
           )
             throw new Error("scope_mismatch");
           db.prepare(
-            `INSERT INTO ucs_messages(tenant_id,id,actor_id,account_id,account_version,sender_snapshot,purpose,content_json,idempotency_key,request_hash,created_at) VALUES(?,?,?,?,1,'mock',?,?,?,?,?)`,
+            `INSERT INTO ucs_messages(tenant_id,id,actor_id,account_id,account_version,sender_snapshot,purpose,content_json,idempotency_key,request_hash,created_at,send_at) VALUES(?,?,?,?,1,'mock',?,?,?,?,?,?)`,
           ).run(
             tenant,
             message.id,
@@ -115,6 +125,7 @@ export function sqliteStore(db: Database.Database): Store {
             message.key,
             message.hash,
             message.createdAt,
+            message.sendAt ?? null,
           );
           db.prepare(
             `INSERT INTO ucs_recipients(tenant_id,id,message_id,phone,status,updated_at) VALUES(?,?,?,?,?,?)`,
@@ -129,6 +140,30 @@ export function sqliteStore(db: Database.Database): Store {
           db.prepare(
             `INSERT INTO ucs_queue(tenant_id,id,recipient_id,phase,due_at,fence,dispatch_started) VALUES(?,?,?,?,?,0,0)`,
           ).run(tenant, job.id, job.messageId, job.phase, job.dueAt);
+        },
+        cancel(messageId, actorId) {
+          const changed = db
+            .prepare(
+              `UPDATE ucs_queue SET phase='done' WHERE tenant_id=? AND recipient_id=? AND phase='ready' AND dispatch_started=0
+             AND EXISTS (SELECT 1 FROM ucs_recipients r WHERE r.tenant_id=ucs_queue.tenant_id AND r.id=ucs_queue.recipient_id AND r.status='queued')`,
+            )
+            .run(tenant, messageId).changes;
+          if (!changed) return false;
+          db.prepare(
+            `UPDATE ucs_recipients SET status='canceled',updated_at=? WHERE tenant_id=? AND id=? AND status='queued'`,
+          ).run(new Date().toISOString(), tenant, messageId);
+          db.prepare(
+            `INSERT INTO ucs_audit_logs(tenant_id,id,actor_id,action,resource_id,redacted_json,created_at)
+             VALUES(?,?,?,?,?,'{}',?)`,
+          ).run(
+            tenant,
+            randomUUID(),
+            actorId,
+            "message.canceled",
+            messageId,
+            new Date().toISOString(),
+          );
+          return true;
         },
         list(limit, before) {
           const cursor = parseCursor(before);

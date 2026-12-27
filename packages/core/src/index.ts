@@ -17,6 +17,7 @@ export type Intent = {
   phone: string;
   text: string;
   purpose: "transactional" | "marketing";
+  sendAt?: string;
 };
 export type Message = Scope & {
   id: string;
@@ -29,6 +30,7 @@ export type Message = Scope & {
   hash: string;
   status: Status;
   createdAt: string;
+  sendAt?: string;
   providerId?: string;
 };
 export type Job = Scope & {
@@ -52,6 +54,7 @@ export interface Tx {
   accountAvailable(accountId: string): boolean;
   byKey(key: string): Message | null;
   insert(message: Message, job: Job): void;
+  cancel(messageId: string, actorId: string): boolean;
   list(limit: number, before?: string): Message[];
   message(id: string): Message | null;
   claim(now: string, until: string): Job | null;
@@ -132,9 +135,12 @@ export function normalizeIranPhone(value: string): string {
 }
 export function createCommunicationSDK(input: {
   store: Store;
-  provider: Provider;
+  provider?: Provider;
+  /** Resolve credentials and provider for each queued message on the trusted worker. */
+  providerFor?: (scope: Scope & { accountId: string }) => Provider | null;
   accountId: string;
   enabled: (scope: Scope) => boolean;
+  scheduleEnabled?: (scope: Scope) => boolean;
   maySend: (scope: Scope, phone: string, purpose: Intent["purpose"]) => boolean;
   now?: () => string;
   providerTimeoutMs?: number;
@@ -145,6 +151,8 @@ export function createCommunicationSDK(input: {
 }) {
   const now = input.now ?? (() => new Date().toISOString());
   if (!input.accountId) throw new SdkError("invalid_account");
+  if (!input.provider && !input.providerFor)
+    throw new SdkError("provider_unavailable");
   const providerTimeoutMs = input.providerTimeoutMs ?? 10_000;
   if (
     !Number.isFinite(providerTimeoutMs) ||
@@ -188,13 +196,30 @@ export function createCommunicationSDK(input: {
         throw new SdkError("invalid_text");
       if (intent.purpose !== "transactional" && intent.purpose !== "marketing")
         throw new SdkError("invalid_purpose");
+      const sendAt = intent.sendAt;
+      if (sendAt !== undefined) {
+        requirePermission(actor, "sms.schedule");
+        if (!input.scheduleEnabled?.(actor))
+          throw new SdkError("feature_disabled");
+        if (
+          typeof sendAt !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(sendAt) ||
+          !Number.isFinite(Date.parse(sendAt)) ||
+          new Date(sendAt).toISOString() !== sendAt
+        )
+          throw new SdkError("invalid_schedule");
+      }
       const phone = normalizeIranPhone(intent.phone);
       if (!input.maySend(actor, phone, intent.purpose))
         throw new SdkError("suppressed");
       const hash = bytesToHex(
         sha256(
           new TextEncoder().encode(
-            JSON.stringify([phone, intent.text, intent.purpose]),
+            JSON.stringify(
+              sendAt === undefined
+                ? [phone, intent.text, intent.purpose]
+                : [phone, intent.text, intent.purpose, sendAt],
+            ),
           ),
         ),
       );
@@ -207,6 +232,14 @@ export function createCommunicationSDK(input: {
         if (!tx.accountAvailable(input.accountId))
           throw new SdkError("account_unavailable");
         const createdAt = now();
+        if (!Number.isFinite(Date.parse(createdAt)))
+          throw new SdkError("invalid_clock");
+        if (
+          sendAt !== undefined &&
+          (Date.parse(sendAt) <= Date.parse(createdAt) ||
+            Date.parse(sendAt) - Date.parse(createdAt) > 365 * 86_400_000)
+        )
+          throw new SdkError("invalid_schedule");
         const message: Message = {
           tenantId: actor.tenantId,
           id: crypto.randomUUID(),
@@ -219,17 +252,35 @@ export function createCommunicationSDK(input: {
           hash,
           status: "queued",
           createdAt,
+          sendAt,
         };
         tx.insert(message, {
           tenantId: actor.tenantId,
           id: crypto.randomUUID(),
           messageId: message.id,
-          dueAt: createdAt,
+          dueAt: sendAt ?? createdAt,
           phase: "ready",
           fence: 0,
           dispatchStarted: false,
         });
         return message;
+      });
+    },
+    cancel(actor: Actor, messageId: string) {
+      requirePermission(actor, "sms.schedule");
+      if (!/^[0-9a-f-]{36}$/.test(messageId))
+        throw new SdkError("invalid_message_id");
+      return input.store.transaction(actor, (tx) => {
+        const message = tx.message(messageId);
+        if (
+          !message ||
+          (message.actorId !== actor.actorId &&
+            !actor.permissions.includes("sms.admin"))
+        )
+          throw new SdkError("not_found");
+        if (!tx.cancel(messageId, actor.actorId))
+          throw new SdkError("cancel_conflict");
+        return { ...message, status: "canceled" as const };
       });
     },
     history(actor: Actor, limit = 25, before?: string) {
@@ -260,6 +311,12 @@ export function createCommunicationSDK(input: {
         );
         return "held";
       }
+      if (message.sendAt && !input.scheduleEnabled?.(scope)) {
+        input.store.transaction(scope, (tx) =>
+          tx.finish(job.id, job.fence, "queued"),
+        );
+        return "held";
+      }
       if (
         !input.store.transaction(scope, (tx) =>
           tx.accountAvailable(message.accountId),
@@ -276,6 +333,23 @@ export function createCommunicationSDK(input: {
         );
         return "canceled";
       }
+      let provider: Provider | null;
+      try {
+        provider = input.providerFor
+          ? input.providerFor({
+              tenantId: scope.tenantId,
+              accountId: message.accountId,
+            })
+          : (input.provider ?? null);
+      } catch {
+        provider = null;
+      }
+      if (!provider) {
+        input.store.transaction(scope, (tx) =>
+          tx.finish(job.id, job.fence, "queued"),
+        );
+        return "held";
+      }
       const marked = input.store.transaction(scope, (tx) =>
         tx.markDispatch(job.id, job.fence, {
           tenantId: scope.tenantId,
@@ -290,7 +364,7 @@ export function createCommunicationSDK(input: {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         outcome = await Promise.race([
-          input.provider.send({
+          provider.send({
             to: message.phone,
             text: message.text,
             key: `${scope.tenantId}:${message.id}`,

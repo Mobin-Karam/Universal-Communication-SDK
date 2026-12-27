@@ -15,6 +15,7 @@
     "format:check": "prettier --check 'packages/**/*.{ts,json,mjs}' 'website/**/*.{ts,mts,vue,mjs,json}' 'contracts/src/**/*.ts' 'scripts/**/*.mjs' 'apps/demo-nextjs/**/*.{ts,tsx,mjs,json,css}' 'package.json' 'pnpm-workspace.yaml' '.github/workflows/*.yml' '.changeset/*.json' 'release-readiness.json' 'eslint.config.mjs'",
     "lint": "eslint 'packages/**/*.{ts,mjs}' 'contracts/src/**/*.ts' 'scripts/**/*.mjs' 'apps/demo-nextjs/app/**/*.{ts,tsx}' 'apps/demo-nextjs/lib/**/*.ts' 'apps/demo-nextjs/scripts/**/*.mjs' 'apps/demo-nextjs/scripts/**/*.ts' 'apps/demo-nextjs/next.config.ts'",
     "release:ready": "node scripts/assert-release-ready.mjs",
+    "prepublishOnly": "node scripts/refuse-root-publish.mjs",
     "changeset": "changeset",
     "version-packages": "changeset version"
   },

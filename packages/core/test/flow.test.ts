@@ -43,6 +43,123 @@ test("enqueue is scoped, idempotent, authorized and dispatched through mock", as
     (e: unknown) => e instanceof SdkError && e.code === "forbidden",
   );
 });
+test("scheduled mock send is gated, idempotent, due-time bound, and cancelable before dispatch", async () => {
+  let time = Date.parse("2026-01-01T00:00:00.000Z");
+  let scheduleEnabled = false;
+  const provider = mockProvider();
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider,
+    accountId: "mock",
+    enabled: () => true,
+    scheduleEnabled: () => scheduleEnabled,
+    maySend: () => true,
+    now: () => new Date(time).toISOString(),
+  });
+  const sendAt = "2026-01-01T00:10:00.000Z";
+  const intent = {
+    phone: "09123456789",
+    text: "Scheduled",
+    purpose: "transactional" as const,
+    sendAt,
+  };
+  const scheduler = actor("a", [
+    "sms.send",
+    "sms.schedule",
+    "sms.history.read",
+  ]);
+  assert.throws(() => sdk.send(actor("a"), intent, "key"), /forbidden/);
+  assert.throws(() => sdk.send(scheduler, intent, "key"), /feature_disabled/);
+  scheduleEnabled = true;
+  assert.throws(
+    () =>
+      sdk.send(scheduler, { ...intent, sendAt: "2026-01-01T00:10:00Z" }, "bad"),
+    /invalid_schedule/,
+  );
+  assert.throws(
+    () =>
+      sdk.send(
+        scheduler,
+        { ...intent, sendAt: "2025-12-31T23:59:59.000Z" },
+        "past",
+      ),
+    /invalid_schedule/,
+  );
+  const queued = sdk.send(scheduler, intent, "key");
+  assert.equal(queued.sendAt, sendAt);
+  assert.equal(sdk.send(scheduler, intent, "key").id, queued.id);
+  assert.throws(
+    () =>
+      sdk.send(
+        scheduler,
+        { ...intent, sendAt: "2026-01-01T00:11:00.000Z" },
+        "key",
+      ),
+    /idempotency_conflict/,
+  );
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  assert.throws(
+    () => sdk.cancel({ ...scheduler, tenantId: "b" }, queued.id),
+    /not_found/,
+  );
+  assert.throws(
+    () => sdk.cancel({ ...scheduler, actorId: "other" }, queued.id),
+    /not_found/,
+  );
+  assert.throws(() => sdk.cancel(actor("a"), queued.id), /forbidden/);
+  assert.equal(sdk.cancel(scheduler, queued.id).status, "canceled");
+  assert.throws(() => sdk.cancel(scheduler, queued.id), /cancel_conflict/);
+  time += 600_000;
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  assert.equal(provider.sent.length, 0);
+  const next = sdk.send(
+    scheduler,
+    { ...intent, sendAt: "2026-01-01T00:20:00.000Z" },
+    "next",
+  );
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  time += 600_000;
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "submitted");
+  assert.equal(
+    sdk.history(scheduler).find((row) => row.id === next.id)?.status,
+    "submitted",
+  );
+  assert.equal(provider.sent.length, 1);
+});
+test("disabling the scheduler before due time holds work without provider HTTP", async () => {
+  let time = Date.parse("2026-01-01T00:00:00.000Z");
+  let enabled = true;
+  const provider = mockProvider();
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider,
+    accountId: "mock",
+    enabled: () => true,
+    scheduleEnabled: () => enabled,
+    maySend: () => true,
+    now: () => new Date(time).toISOString(),
+  });
+  const actorWithSchedule = actor("a", [
+    "sms.send",
+    "sms.schedule",
+    "sms.history.read",
+  ]);
+  sdk.send(
+    actorWithSchedule,
+    {
+      phone: "09123456789",
+      text: "Scheduled",
+      purpose: "transactional",
+      sendAt: "2026-01-01T00:05:00.000Z",
+    },
+    "disabled-at-due",
+  );
+  enabled = false;
+  time += 300_000;
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "held");
+  assert.equal(await sdk.processOne({ tenantId: "a" }), null);
+  assert.equal(provider.sent.length, 0);
+});
 test("ambiguous provider result is held for reconciliation", async () => {
   const provider = mockProvider("unknown");
   const sdk = createCommunicationSDK({

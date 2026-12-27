@@ -15,6 +15,7 @@ if (gates.licenseApproved) {
   for (const dir of [
     "core",
     "provider-mock",
+    "provider-mediana",
     "storage-memory",
     "storage-sqlite",
     "server-http",

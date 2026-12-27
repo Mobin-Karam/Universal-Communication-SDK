@@ -8,7 +8,7 @@ tags: [architecture, sms, sdk, typescript]
 
 [Documentation website](https://mobin-karam.github.io/Universal-Communication-SDK/) · [Mock lab](https://mobin-karam.github.io/Universal-Communication-SDK/lab)
 
-> **Implementation update (2026-12-26):** An alpha manual SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, a Node worker loop and an authenticated HTTP/Next.js bridge. A local [Next.js + SQLite example](apps/demo-nextjs/README.md) runs these packages with host-owned users and sessions. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
+> **Implementation update (2026-12-27):** An alpha manual and one-time scheduled SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, a Node worker loop and an authenticated HTTP/Next.js bridge. A local [Next.js + SQLite example](apps/demo-nextjs/README.md) runs these packages with host-owned users and sessions. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
 
 Package and release work uses the confirmed `@mobinkaram` npm scope. Kavenegar, SMS.ir, IPPanel Edge and Mediana single-text adapters now exist with mocked transport tests against official REST documentation; live behavior is unverified. See the [release guide](RELEASE_GUIDE.md) for build checks, Changesets, and publishing gates. No package has been published.
 
@@ -33,7 +33,8 @@ Package and release work uses the confirmed `@mobinkaram` npm scope. Kavenegar, 
 | Schema SQLite | نمونه مهاجرت اولیه |
 | OpenAPI | قرارداد اولیه |
 | SQLite/Memory/Mock و HTTP/Next.js bridge | پیاده‌سازی اولیه و تست متمرکز؛ نصب در میزبان آزمایش نشده |
-| Provider خارجی | برنامه‌ریزی‌شده |
+| زمان‌بندی یک‌باره و لغو پیش از ارسال | API و صف durable با تست mock؛ بدون UI یا recurrence |
+| Provider خارجی | چهار adapter آزمایشی با تست mock؛ Mediana دارای poll تحویل آزمایشی، بدون تست زنده |
 | Node worker loop | پیاده‌سازی و تست با SQLite موقت؛ سرویس مستقل و استقرار آزمایش نشده |
 | UI نمونهٔ Next.js | اجرا و تست HTTP با Mock؛ بازبینی مرورگر انجام نشده |
 | UI کتابخانه‌ای، CLI، SDK قابل نصب از رجیستری | برنامه‌ریزی‌شده |

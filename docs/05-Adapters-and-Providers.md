@@ -28,7 +28,7 @@ SQLite, Postgres, MySQL/MariaDB, SQL Server, Oracle, LibSQL/Turso, D1, MongoDB, 
 | IPPanel Edge | https://ippanelcom.github.io/Edge-Document/docs/ | key/token, fromNumber | Single-recipient webservice text adapter implemented from official docs; mocked transport tests pass, live API and other capabilities unverified |
 | Kavenegar | https://kavenegar.com/rest.html | apiKey, sender | Single-recipient text send adapter implemented from official documentation checked 2026-12-26; mocked transport tests pass, live API and other capabilities unverified |
 | SMS.ir | https://sms.ir/rest-api/ | apiKey, lineNumber | Single-recipient text send via documented bulk endpoint implemented; mocked transport tests pass, sandbox/live API and other capabilities unverified |
-| Mediana | https://apidoc.mediana.ir/ | apiKey, sendingNumber | Single-recipient normal SMS adapter implemented from the official published Postman collection; mocked transport tests pass, sandbox/live API and other capabilities unverified |
+| Mediana | https://apidoc.mediana.ir/ | apiKey, sendingNumber | Single-recipient normal SMS and per-item status lookup implemented from the official published Postman collection; mocked transport tests pass, durable reconciliation and sandbox/live API unverified |
 | MeliPayamak | https://payamak-panel.github.io/ | username, password/token, sender | candidate |
 | FarazSMS | https://docs.farazsms.com/ | apiKey, sender | candidate |
 | Ghasedak | https://ghasedak.me/ | apiKey, lineNumber | candidate |

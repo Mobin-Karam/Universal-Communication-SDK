@@ -5,14 +5,15 @@ description: Current authenticated HTTP endpoints and design-only OpenAPI surfac
 
 # API reference
 
-The alpha HTTP handler implements two operations at `/api/ucs/v1/sms/messages`:
+The alpha HTTP handler implements these operations under `/api/ucs/v1/sms/messages`:
 
 | Method | Behavior | Permission |
 |---|---|---|
-| `POST` | Queue one immediate text SMS to one explicit phone | `sms.send` |
+| `POST` | Queue one immediate or scheduled text SMS to one explicit phone | `sms.send`; `sms.schedule` for sendAt |
 | `GET` | List a tenant's summary history with a cursor | `sms.history.read` |
+| `DELETE /messages/{id}` | Cancel an unclaimed queued message | `sms.schedule`; own actor or `sms.admin` |
 
-`POST` requires a host-authenticated actor, CSRF validation for cookie-based requests, a JSON body, and `Idempotency-Key`. The host must derive tenant scope from its verified session; browser input cannot select a tenant. The response is `202` for a queued intent. The current handler rejects contact, pattern, bulk, selected account, and `sendAt` variants.
+`POST` requires a host-authenticated actor, CSRF validation for cookie-based requests, a JSON body, and `Idempotency-Key`. The host must derive tenant scope from its verified session; browser input cannot select a tenant. The response is `202` for a queued intent. The current handler rejects contact, pattern, bulk and selected account variants. `sendAt` must be canonical UTC with milliseconds, at most 365 days ahead, and enabled by the host.
 
 ```json
 {

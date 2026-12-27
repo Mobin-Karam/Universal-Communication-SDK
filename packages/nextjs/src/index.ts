@@ -1,8 +1,8 @@
 import { createHttpHandler } from "@mobinkaram/ucs-server-http";
-/** Mount GET/POST in a Next.js App Router route.ts with `export const runtime = 'nodejs'`. */
+/** Mount GET/POST and optional DELETE in Node.js App Router route.ts files. */
 export function createNextRouteHandlers(
   input: Parameters<typeof createHttpHandler>[0],
 ) {
   const handle = createHttpHandler(input);
-  return { GET: handle, POST: handle };
+  return { GET: handle, POST: handle, DELETE: handle };
 }

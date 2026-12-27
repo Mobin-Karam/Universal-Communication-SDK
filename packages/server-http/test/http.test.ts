@@ -67,3 +67,60 @@ test("HTTP boundary requires authentication, CSRF and permission", async () => {
   assert.equal(body.data.items.length, 1);
   assert.equal(body.data.items[0]?.statusCounts.queued, 1);
 });
+test("HTTP scheduling and cancellation require explicit permission, feature and CSRF", async () => {
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider: mockProvider(),
+    accountId: "mock",
+    enabled: () => true,
+    scheduleEnabled: () => true,
+    maySend: () => true,
+    now: () => "2026-01-01T00:00:00.000Z",
+  });
+  const handle = createHttpHandler({
+    sdk,
+    authenticate: async (request) => ({
+      tenantId: request.headers.get("Tenant") ?? "a",
+      actorId: "u",
+      permissions:
+        request.headers.get("Schedule") === "yes"
+          ? ["sms.send", "sms.schedule", "sms.history.read"]
+          : ["sms.send", "sms.history.read"],
+    }),
+    verifyCsrf: async (request) => request.headers.get("X-CSRF") === "valid",
+  });
+  const headers = {
+    "content-type": "application/json",
+    "Idempotency-Key": "scheduled",
+    "X-CSRF": "valid",
+    Schedule: "yes",
+  };
+  const make = (sendAt: string, extra: Record<string, string> = {}) =>
+    new Request("http://localhost/api/ucs/v1/sms/messages", {
+      method: "POST",
+      headers: { ...headers, ...extra },
+      body: JSON.stringify({
+        channel: "sms",
+        purpose: "transactional",
+        recipients: [{ type: "phone", phone: "09123456789" }],
+        content: { kind: "text", text: "Scheduled" },
+        sendAt,
+      }),
+    });
+  const sendAt = "2026-01-01T00:05:00.000Z";
+  assert.equal((await handle(make(sendAt, { Schedule: "no" }))).status, 403);
+  assert.equal((await handle(make("2026-01-01T00:05:00Z"))).status, 400);
+  const queued = await handle(make(sendAt));
+  assert.equal(queued.status, 202);
+  const { data } = (await queued.json()) as { data: { messageId: string } };
+  const cancel = (extra: Record<string, string> = {}) =>
+    new Request(`http://localhost/api/ucs/v1/sms/messages/${data.messageId}`, {
+      method: "DELETE",
+      headers: { "X-CSRF": "valid", Schedule: "yes", ...extra },
+    });
+  assert.equal((await handle(cancel({ "X-CSRF": "missing" }))).status, 403);
+  assert.equal((await handle(cancel({ Schedule: "no" }))).status, 403);
+  assert.equal((await handle(cancel({ Tenant: "b" }))).status, 404);
+  assert.equal((await handle(cancel())).status, 200);
+  assert.equal((await handle(cancel())).status, 409);
+});

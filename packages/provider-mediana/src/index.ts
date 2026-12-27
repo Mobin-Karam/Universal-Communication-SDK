@@ -29,6 +29,21 @@ export type MedianaConfig = {
   /** Supply only a trusted transport. The provider origin is fixed. */
   fetch?: typeof fetch;
 };
+export type MedianaDelivery = "delivered" | "failed" | "pending" | "unknown";
+export interface MedianaProvider extends Provider {
+  deliveryStatus(
+    smsItemId: string,
+    expectedPhone?: string,
+  ): Promise<MedianaDelivery>;
+}
+
+function normalizedRecipient(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  if (/^\+989\d{9}$/.test(value)) return value;
+  if (/^989\d{9}$/.test(value)) return `+${value}`;
+  if (/^09\d{9}$/.test(value)) return `+98${value.slice(1)}`;
+  return null;
+}
 
 function mapResponse(body: unknown, httpStatus: number): Outcome {
   const envelope = record(body);
@@ -61,13 +76,56 @@ function mapResponse(body: unknown, httpStatus: number): Outcome {
 }
 
 /** Uses the documented normal-SMS endpoint with exactly one recipient. */
-export function medianaProvider(config: MedianaConfig): Provider {
+export function medianaProvider(config: MedianaConfig): MedianaProvider {
   if (!/^[\x21-\x7e]{1,512}$/.test(config.apiKey))
     throw new Error("invalid_mediana_api_key");
   if (!/^\d{6,20}$/.test(config.sendingNumber))
     throw new Error("invalid_mediana_sending_number");
   const transport = config.fetch ?? fetch;
   return {
+    async deliveryStatus(smsItemId, expectedPhone): Promise<MedianaDelivery> {
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(smsItemId)) return "unknown";
+      if (expectedPhone !== undefined && !/^\+989\d{9}$/.test(expectedPhone))
+        return "unknown";
+      try {
+        const response = await transport(
+          `https://api.mediana.ir/sms/v1/send-requests/status/sms-item/${encodeURIComponent(smsItemId)}`,
+          {
+            method: "GET",
+            headers: { "X-API-KEY": config.apiKey, Accept: "application/json" },
+            redirect: "manual",
+            cache: "no-store",
+            signal: AbortSignal.timeout(8_000),
+          },
+        );
+        if (response.status !== 200) {
+          await discardBody(response);
+          return "unknown";
+        }
+        const data = record(record(await boundedJson(response))?.data);
+        if (data?.SmsItemId !== smsItemId) return "unknown";
+        if (
+          expectedPhone !== undefined &&
+          normalizedRecipient(data.Recipient) !== expectedPhone
+        )
+          return "unknown";
+        switch (data.Status) {
+          case "Delivered":
+            return "delivered";
+          case "Failed":
+          case "Canceled":
+          case "MessageBlackListed":
+          case "Undelivered":
+            return "failed";
+          case "SendToOperator":
+            return "pending";
+          default:
+            return "unknown";
+        }
+      } catch {
+        return "unknown";
+      }
+    },
     async send(input): Promise<Outcome> {
       if (
         !/^\+989\d{9}$/.test(input.to) ||

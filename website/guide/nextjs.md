@@ -19,3 +19,5 @@ The repository includes a **mock-only** App Router example in [`apps/demo-nextjs
 For a clean consumer check, run `corepack pnpm test:nextjs-consumer`. It installs SDK tarballs into a fresh copy, builds Next.js, and exercises login, CSRF, idempotency, worker dispatch, and history using temporary SQLite.
 
 The host must keep provider credentials on the server, supply permission and consent policy, supervise the worker, and control backups. The [runbook](/reference/12-NextJS-SQLite-Runbook) covers migration and deployment boundaries.
+
+The mock demo also permits a one-time `sendAt` through its authenticated API and supports `DELETE /messages/{id}` before worker claim. Its UI still offers only immediate composition; recurring scheduling is not implemented.

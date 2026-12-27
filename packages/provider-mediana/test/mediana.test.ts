@@ -117,3 +117,49 @@ test("invalid local inputs and configuration do not make a provider request", as
     medianaProvider({ apiKey: "TESTKEY", sendingNumber: "bad" }),
   );
 });
+
+test("Mediana delivery lookup is fixed-origin, bounded and fails closed", async () => {
+  const requests: Array<{ url: string; init: RequestInit }> = [];
+  let status = "Delivered";
+  let id = "sms_123";
+  const provider = medianaProvider({
+    apiKey: "TESTKEY",
+    sendingNumber: "9890009999",
+    fetch: async (url, init) => {
+      requests.push({ url: String(url), init: init! });
+      return new Response(
+        JSON.stringify({
+          meta: {},
+          data: { SmsItemId: id, Recipient: "09123456789", Status: status },
+        }),
+        { status: 200 },
+      );
+    },
+  });
+  assert.equal(await provider.deliveryStatus("bad/id"), "unknown");
+  assert.equal(requests.length, 0);
+  assert.equal(await provider.deliveryStatus("sms_123"), "delivered");
+  assert.equal(
+    await provider.deliveryStatus("sms_123", "+989123456789"),
+    "delivered",
+  );
+  assert.equal(
+    await provider.deliveryStatus("sms_123", "+989111111111"),
+    "unknown",
+  );
+  assert.equal(
+    requests[0]?.url,
+    "https://api.mediana.ir/sms/v1/send-requests/status/sms-item/sms_123",
+  );
+  assert.equal(requests[0]?.init.method, "GET");
+  assert.equal(requests[0]?.init.redirect, "manual");
+  status = "SendToOperator";
+  assert.equal(await provider.deliveryStatus("sms_123"), "pending");
+  status = "Canceled";
+  assert.equal(await provider.deliveryStatus("sms_123"), "failed");
+  status = "Unexpected";
+  assert.equal(await provider.deliveryStatus("sms_123"), "unknown");
+  id = "different";
+  status = "Delivered";
+  assert.equal(await provider.deliveryStatus("sms_123"), "unknown");
+});

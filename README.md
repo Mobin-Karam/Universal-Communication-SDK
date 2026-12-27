@@ -33,7 +33,7 @@ Package and release work uses the confirmed `@mobinkaram` npm scope. Kavenegar, 
 | Schema SQLite | نمونه مهاجرت اولیه |
 | OpenAPI | قرارداد اولیه |
 | SQLite/Memory/Mock و HTTP/Next.js bridge | پیاده‌سازی اولیه و تست متمرکز؛ نصب در میزبان آزمایش نشده |
-| زمان‌بندی یک‌باره و لغو پیش از ارسال | API و صف durable با تست mock؛ بدون UI یا recurrence |
+| زمان‌بندی یک‌باره و لغو پیش از ارسال | API، صف durable و UI نمونه با تست mock؛ بدون زمان‌بندی تکرارشونده |
 | Provider خارجی | چهار adapter آزمایشی با تست mock؛ Mediana دارای poll تحویل آزمایشی، بدون تست زنده |
 | Node worker loop | پیاده‌سازی و تست با SQLite موقت؛ سرویس مستقل و استقرار آزمایش نشده |
 | UI نمونهٔ Next.js | اجرا و تست HTTP با Mock؛ بازبینی مرورگر انجام نشده |

@@ -184,7 +184,8 @@ try {
     dashboard.status !== 200 ||
     !dashboardHtml.includes("SMS operations") ||
     !dashboardHtml.includes("Simulation only") ||
-    !dashboardHtml.includes("Recipient phone")
+    !dashboardHtml.includes("Recipient phone") ||
+    !dashboardHtml.includes("Schedule once")
   )
     throw new Error("Authenticated dashboard did not render");
   const path = "/api/ucs/v1/sms/messages";
@@ -262,6 +263,14 @@ try {
   if (scheduled.status !== 202)
     throw new Error(`Scheduled request failed: ${scheduled.status}`);
   const scheduledId = (await scheduled.json()).data.messageId;
+  const scheduledDashboard = await fetch(origin, { headers: historyHeaders });
+  const scheduledHtml = await scheduledDashboard.text();
+  if (
+    scheduledDashboard.status !== 200 ||
+    !scheduledHtml.includes("Scheduled for") ||
+    !scheduledHtml.includes("Cancel scheduled SMS")
+  )
+    throw new Error("Scheduled item controls did not render");
   const canceled = await fetch(`${origin}${path}/${scheduledId}`, {
     method: "DELETE",
     headers,
@@ -271,6 +280,12 @@ try {
     (await canceled.json()).data.status !== "canceled"
   )
     throw new Error("Scheduled cancellation failed");
+  const canceledDashboard = await fetch(origin, { headers: historyHeaders });
+  if (
+    canceledDashboard.status !== 200 ||
+    !(await canceledDashboard.text()).includes("Canceled")
+  )
+    throw new Error("Canceled item did not appear in history");
 
   writeFileSync(
     join(app, "worker-smoke.mjs"),

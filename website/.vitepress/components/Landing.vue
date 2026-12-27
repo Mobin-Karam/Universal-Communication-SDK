@@ -22,6 +22,11 @@ import { withBase } from "vitepress";
           <a class="ucs-button ucs-button-secondary" :href="withBase('/status')"
             >Read the release status</a
           >
+          <a
+            class="ucs-button ucs-button-secondary"
+            :href="withBase('/configurator')"
+            >Plan an integration</a
+          >
         </div>
       </div>
       <div

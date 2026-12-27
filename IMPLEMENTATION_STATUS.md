@@ -10,7 +10,7 @@ This repository is an alpha implementation and design reference. It is not ready
 | 4. Complete SMS features | In progress | Demo-only manual composer/history UI; permission- and feature-gated one-time scheduled text enqueue plus pre-dispatch cancellation tested in memory, SQLite and HTTP; dispatch-time switch disables provider calls | Held-job resumption, templates, automation, recurring schedules, bulk, consent persistence, reusable UI |
 | 5. Reusable SDK | Not started | Only thin HTTP/Next bridge exists | Client, React, standalone server, CLI |
 | 6. Quality/security | In progress | Focused tenant, idempotency, rollback, ambiguity, auth/CSRF tests | Threat review, concurrency/chaos, coverage, accessibility |
-| 7. Docs/distribution | In progress | Eleven alpha ESM/declaration packages build; tarball and clean Node/Next.js consumer checks pass; MIT license, Changesets and gated GitHub Actions exist; VitePress site deployed on GitHub Pages with live route and mock-lab checks | Interactive configurator, complete examples and final release review |
+| 7. Docs/distribution | In progress | Eleven alpha ESM/declaration packages build; tarball and clean Node/Next.js consumer checks pass; MIT license, Changesets and gated GitHub Actions exist; VitePress site deployed on GitHub Pages with mock lab and source-plan configurator | Complete examples and final release review |
 | 8. Publication | Not started | Owner confirmed `@mobinkaram` scope and MIT license; public Git remote and reviewer-gated `npm-release` environment exist | Full release gates, npm trusted publisher, and verified deployment |
 
 ## Current runtime boundary

@@ -6,7 +6,7 @@ tags: [architecture, sms, sdk, typescript]
 ---
 # Universal Communication SDK — Architecture & SDS
 
-[Documentation website](https://mobin-karam.github.io/Universal-Communication-SDK/) · [Mock lab](https://mobin-karam.github.io/Universal-Communication-SDK/lab)
+[Documentation website](https://mobin-karam.github.io/Universal-Communication-SDK/) · [Mock lab](https://mobin-karam.github.io/Universal-Communication-SDK/lab) · [SDK configurator](https://mobin-karam.github.io/Universal-Communication-SDK/configurator)
 
 > **Implementation update (2026-12-27):** An alpha manual and one-time scheduled SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, a Node worker loop and an authenticated HTTP/Next.js bridge. A local [Next.js + SQLite example](apps/demo-nextjs/README.md) runs these packages with host-owned users and sessions. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
 

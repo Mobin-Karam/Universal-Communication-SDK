@@ -37,6 +37,7 @@ export default withMermaid(
         { text: "Guides", link: "/guide/nextjs" },
         { text: "Architecture", link: "/reference/01-Master-Architecture" },
         { text: "Mock lab", link: "/lab" },
+        { text: "Configurator", link: "/configurator" },
         { text: "Release status", link: "/status" },
       ],
       sidebar: [
@@ -47,6 +48,7 @@ export default withMermaid(
             link("Getting started", "getting-started"),
             link("Installation", "installation"),
             { text: "Mock lab", link: "/lab" },
+            { text: "Configurator", link: "/configurator" },
             { text: "Current status", link: "/status" },
           ],
         },

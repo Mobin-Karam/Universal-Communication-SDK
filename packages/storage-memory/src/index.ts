@@ -51,12 +51,31 @@ export function memoryStore(): Store {
             (item) =>
               item.tenantId === scope.tenantId && item.messageId === messageId,
           );
-          if (!job || job.phase !== "ready" || job.dispatchStarted)
+          if (
+            !job ||
+            (job.phase !== "ready" && job.phase !== "held") ||
+            job.dispatchStarted
+          )
             return false;
           jobs.set(scoped(scope.tenantId, job.id), { ...job, phase: "done" });
           messages.set(scoped(scope.tenantId, messageId), {
             ...message,
             status: "canceled",
+          });
+          return true;
+        },
+        resumeQueued(messageId) {
+          const message = tx.message(messageId);
+          if (!message || message.status !== "queued") return false;
+          const job = [...jobs.values()].find(
+            (item) =>
+              item.tenantId === scope.tenantId && item.messageId === messageId,
+          );
+          if (!job || job.phase !== "held" || job.dispatchStarted) return false;
+          jobs.set(scoped(scope.tenantId, job.id), {
+            ...job,
+            phase: "ready",
+            leaseUntil: undefined,
           });
           return true;
         },

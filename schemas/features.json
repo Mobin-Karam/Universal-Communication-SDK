@@ -98,7 +98,7 @@
       "sms.queue.manage"
     ],
     "capabilitiesAny": [],
-    "status": "planned"
+    "status": "alpha-partial"
   },
   {
     "id": "history",

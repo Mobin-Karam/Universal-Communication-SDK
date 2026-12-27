@@ -236,6 +236,97 @@ test("SQLite scheduled jobs survive restart and cancellation remains tenant-scop
     rmSync(dirname(f.path), { recursive: true, force: true });
   }
 });
+test("SQLite resumes only safe held jobs after restart and records the operator", async () => {
+  const f = fixture();
+  let db = f.db;
+  let time = Date.parse("2026-01-01T00:00:00.000Z");
+  let scheduleEnabled = true;
+  const provider = mockProvider();
+  const makeSdk = () =>
+    createCommunicationSDK({
+      store: sqliteStore(db),
+      provider,
+      accountId: "mock",
+      enabled: () => true,
+      scheduleEnabled: () => scheduleEnabled,
+      maySend: () => true,
+      now: () => new Date(time).toISOString(),
+    });
+  const sender = {
+    tenantId: "a",
+    actorId: "sender",
+    permissions: ["sms.send", "sms.schedule"],
+  };
+  const operator = {
+    tenantId: "a",
+    actorId: "operator",
+    permissions: ["sms.queue.manage"],
+  };
+  try {
+    let sdk = makeSdk();
+    const held = sdk.send(
+      sender,
+      { ...intent, sendAt: "2026-01-01T00:05:00.000Z" },
+      "resume-after-restart",
+    );
+    scheduleEnabled = false;
+    time += 300_000;
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "held");
+    assert.equal(provider.sent.length, 0);
+    db.close();
+    db = new Database(f.path);
+    sdk = makeSdk();
+    assert.throws(() => sdk.resume(operator, held.id), /feature_disabled/);
+    scheduleEnabled = true;
+    assert.throws(
+      () => sdk.resume({ ...operator, tenantId: "b" }, held.id),
+      /not_found/,
+    );
+    db.prepare(
+      "UPDATE ucs_provider_accounts SET active=0 WHERE tenant_id='a' AND id='mock'",
+    ).run();
+    assert.throws(() => sdk.resume(operator, held.id), /account_unavailable/);
+    db.prepare(
+      "UPDATE ucs_provider_accounts SET active=1 WHERE tenant_id='a' AND id='mock'",
+    ).run();
+    assert.equal(sdk.resume(operator, held.id).status, "queued");
+    assert.equal(
+      (
+        db
+          .prepare(
+            "SELECT phase FROM ucs_queue WHERE tenant_id='a' AND recipient_id=?",
+          )
+          .get(held.id) as { phase: string }
+      ).phase,
+      "ready",
+    );
+    assert.equal(
+      (
+        db
+          .prepare(
+            "SELECT COUNT(*) AS count FROM ucs_audit_logs WHERE tenant_id='a' AND actor_id='operator' AND action='message.resumed' AND resource_id=?",
+          )
+          .get(held.id) as { count: number }
+      ).count,
+      1,
+    );
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "submitted");
+    assert.equal(provider.sent.length, 1);
+    const cancelHeld = sdk.send(
+      sender,
+      { ...intent, sendAt: "2026-01-01T00:06:00.000Z" },
+      "cancel-held-sqlite",
+    );
+    scheduleEnabled = false;
+    time += 60_000;
+    assert.equal(await sdk.processOne({ tenantId: "a" }), "held");
+    assert.equal(sdk.cancel(sender, cancelHeld.id).status, "canceled");
+    assert.equal(provider.sent.length, 1);
+  } finally {
+    if (db.open) db.close();
+    rmSync(dirname(f.path), { recursive: true, force: true });
+  }
+});
 test("SQLite rolls back failed insert and recovers ambiguous dispatch as unknown", () => {
   const f = fixture();
   try {
@@ -285,6 +376,16 @@ test("SQLite rolls back failed insert and recovers ambiguous dispatch as unknown
       { requeued: 0, unknown: 1 },
     );
     assert.equal(sdk.history(actor("a"))[0]?.status, "unknown");
+    assert.equal(
+      store.transaction({ tenantId: "a" }, (tx) =>
+        tx.resumeQueued(m.id, "operator"),
+      ),
+      false,
+    );
+    assert.equal(
+      store.transaction({ tenantId: "a" }, (tx) => tx.cancel(m.id, "operator")),
+      false,
+    );
   } finally {
     f.close();
   }

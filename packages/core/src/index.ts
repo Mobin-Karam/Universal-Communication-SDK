@@ -55,6 +55,7 @@ export interface Tx {
   byKey(key: string): Message | null;
   insert(message: Message, job: Job): void;
   cancel(messageId: string, actorId: string): boolean;
+  resumeQueued(messageId: string, actorId: string): boolean;
   list(limit: number, before?: string): Message[];
   message(id: string): Message | null;
   claim(now: string, until: string): Job | null;
@@ -281,6 +282,36 @@ export function createCommunicationSDK(input: {
         if (!tx.cancel(messageId, actor.actorId))
           throw new SdkError("cancel_conflict");
         return { ...message, status: "canceled" as const };
+      });
+    },
+    resume(actor: Actor, messageId: string) {
+      requirePermission(actor, "sms.queue.manage");
+      requireEnabled(actor);
+      if (!/^[0-9a-f-]{36}$/.test(messageId))
+        throw new SdkError("invalid_message_id");
+      const { message, accountAvailable } = input.store.transaction(
+        actor,
+        (tx) => {
+          const message = tx.message(messageId);
+          return {
+            message,
+            accountAvailable: message
+              ? tx.accountAvailable(message.accountId)
+              : false,
+          };
+        },
+      );
+      if (!message) throw new SdkError("not_found");
+      if (message.status !== "queued") throw new SdkError("resume_conflict");
+      if (message.sendAt && !input.scheduleEnabled?.(actor))
+        throw new SdkError("feature_disabled");
+      if (!accountAvailable) throw new SdkError("account_unavailable");
+      if (!input.maySend(actor, message.phone, message.purpose))
+        throw new SdkError("suppressed");
+      return input.store.transaction(actor, (tx) => {
+        if (!tx.resumeQueued(messageId, actor.actorId))
+          throw new SdkError("resume_conflict");
+        return { ...message, status: "queued" as const };
       });
     },
     history(actor: Actor, limit = 25, before?: string) {

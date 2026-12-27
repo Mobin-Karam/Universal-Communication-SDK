@@ -12,6 +12,8 @@ This is a local integration example, not a production SMS application. It has a 
 
 `UCS_DEMO_COOKIE_SECURE=true` is required when serving over HTTPS. The default local HTTP setting leaves this flag false. The host owns session policy, rate limiting, backup retention, and process supervision. This example does not provide production credential storage or live provider configuration.
 
-The authenticated API accepts optional canonical UTC `sendAt` for a one-time mock send and `DELETE /api/ucs/v1/sms/messages/{id}` to cancel a still-ready item. Both require `sms.schedule`; writes require the demo CSRF header. The composer exposes "Schedule once" using the browser's local time zone, and queued scheduled rows expose cancellation. The separate worker must be running to dispatch at or after the due time. A claimed item can no longer be canceled.
+The authenticated API accepts optional canonical UTC `sendAt` for a one-time mock send and `DELETE /api/ucs/v1/sms/messages/{id}` to cancel a ready or safely held queued item. Both require `sms.schedule`; writes require the demo CSRF header. The composer exposes "Schedule once" using the browser's local time zone, and queued scheduled rows expose cancellation. The separate worker must be running to dispatch at or after the due time. A claimed item can no longer be canceled.
+
+The API also mounts `POST /api/ucs/v1/sms/messages/{id}/resume` for a host operator with `sms.queue.manage`. It resumes only a safely held queued item, never an ambiguous send. The demo has no operator control to toggle the scheduler, so this path is for host integration rather than a demo UI flow.
 
 From the repository root, `corepack pnpm test:nextjs-consumer` installs the built SDK tarballs into a fresh copy of this app, builds Next.js, creates a disposable SQLite database, and checks authentication, CSRF, idempotency, mock dispatch, and history through the running HTTP route.

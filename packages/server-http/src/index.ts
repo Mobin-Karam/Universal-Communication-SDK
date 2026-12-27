@@ -5,6 +5,7 @@ import { messageCursor, SdkError } from "@mobinkaram/ucs-core";
 type Service = {
   send(actor: Actor, intent: Intent, key: string): { id: string };
   cancel(actor: Actor, messageId: string): { id: string; status: "canceled" };
+  resume(actor: Actor, messageId: string): { id: string; status: "queued" };
   history(actor: Actor, limit?: number, before?: string): Message[];
 };
 export function createHttpHandler(input: {
@@ -24,10 +25,18 @@ export function createHttpHandler(input: {
     try {
       const url = new URL(request.url);
       const messagePath = `${prefix}/messages`;
-      const cancelId = url.pathname.startsWith(`${messagePath}/`)
+      const suffix = url.pathname.startsWith(`${messagePath}/`)
         ? url.pathname.slice(messagePath.length + 1)
         : null;
-      if (url.pathname !== messagePath && cancelId === null)
+      const resumeId = suffix?.endsWith("/resume")
+        ? suffix.slice(0, -"/resume".length)
+        : null;
+      const cancelId = suffix && !suffix.includes("/") ? suffix : null;
+      if (
+        url.pathname !== messagePath &&
+        cancelId === null &&
+        resumeId === null
+      )
         return respond(404, {
           error: { code: "not_found", message: "Not found" },
         });
@@ -36,6 +45,26 @@ export function createHttpHandler(input: {
         return respond(401, {
           error: { code: "unauthorized", message: "Authentication required" },
         });
+      if (resumeId !== null) {
+        if (request.method !== "POST")
+          return respond(405, {
+            error: {
+              code: "method_not_allowed",
+              message: "Method not allowed",
+            },
+          });
+        if (!(await input.verifyCsrf(request)))
+          return respond(403, {
+            error: {
+              code: "csrf_failed",
+              message: "Request verification failed",
+            },
+          });
+        const message = input.sdk.resume(actor, resumeId);
+        return respond(200, {
+          data: { messageId: message.id, status: "queued" },
+        });
+      }
       if (cancelId !== null) {
         if (request.method !== "DELETE")
           return respond(405, {
@@ -146,7 +175,9 @@ export function createHttpHandler(input: {
         code === "feature_disabled" ||
         code === "suppressed"
           ? 403
-          : code === "idempotency_conflict" || code === "cancel_conflict"
+          : code === "idempotency_conflict" ||
+              code === "cancel_conflict" ||
+              code === "resume_conflict"
             ? 409
             : code === "not_found"
               ? 404

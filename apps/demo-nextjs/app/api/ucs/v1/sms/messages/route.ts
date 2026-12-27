@@ -9,6 +9,7 @@ const handlers = createNextRouteHandlers({
   sdk: {
     send: (actor, intent, key) => getCommunication().send(actor, intent, key),
     cancel: (actor, messageId) => getCommunication().cancel(actor, messageId),
+    resume: (actor, messageId) => getCommunication().resume(actor, messageId),
     history: (actor, limit, before) =>
       getCommunication().history(actor, limit, before),
   },

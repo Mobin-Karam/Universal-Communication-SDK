@@ -144,7 +144,7 @@ export function sqliteStore(db: Database.Database): Store {
         cancel(messageId, actorId) {
           const changed = db
             .prepare(
-              `UPDATE ucs_queue SET phase='done' WHERE tenant_id=? AND recipient_id=? AND phase='ready' AND dispatch_started=0
+              `UPDATE ucs_queue SET phase='done' WHERE tenant_id=? AND recipient_id=? AND phase IN ('ready','held') AND dispatch_started=0
              AND EXISTS (SELECT 1 FROM ucs_recipients r WHERE r.tenant_id=ucs_queue.tenant_id AND r.id=ucs_queue.recipient_id AND r.status='queued')`,
             )
             .run(tenant, messageId).changes;
@@ -160,6 +160,27 @@ export function sqliteStore(db: Database.Database): Store {
             randomUUID(),
             actorId,
             "message.canceled",
+            messageId,
+            new Date().toISOString(),
+          );
+          return true;
+        },
+        resumeQueued(messageId, actorId) {
+          const changed = db
+            .prepare(
+              `UPDATE ucs_queue SET phase='ready',lease_until=NULL WHERE tenant_id=? AND recipient_id=? AND phase='held' AND dispatch_started=0
+               AND EXISTS (SELECT 1 FROM ucs_recipients r WHERE r.tenant_id=ucs_queue.tenant_id AND r.id=ucs_queue.recipient_id AND r.status='queued')`,
+            )
+            .run(tenant, messageId).changes;
+          if (!changed) return false;
+          db.prepare(
+            `INSERT INTO ucs_audit_logs(tenant_id,id,actor_id,action,resource_id,redacted_json,created_at)
+             VALUES(?,?,?,?,?,'{}',?)`,
+          ).run(
+            tenant,
+            randomUUID(),
+            actorId,
+            "message.resumed",
             messageId,
             new Date().toISOString(),
           );

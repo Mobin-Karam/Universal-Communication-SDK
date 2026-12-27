@@ -340,7 +340,7 @@
     "/messages/{messageId}": {
       "delete": {
         "operationId": "cancelQueuedSms",
-        "x-implementation-status": "alpha-partial: queued, unclaimed message only; own actor or sms.admin",
+        "x-implementation-status": "alpha-partial: ready or safely held queued message before dispatch; own actor or sms.admin",
         "x-permission": "sms.schedule",
         "parameters": [
           {
@@ -372,6 +372,65 @@
                         },
                         "status": {
                           "const": "canceled"
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/messages/{messageId}/resume": {
+      "post": {
+        "operationId": "resumeHeldQueuedSms",
+        "x-implementation-status": "alpha-partial: explicit operator action for a safely held queued message; never resumes unknown sends",
+        "x-permission": "sms.queue.manage",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Safely held SMS returned to the ready queue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "requestId"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["messageId", "status"],
+                      "properties": {
+                        "messageId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "const": "queued"
                         }
                       }
                     },

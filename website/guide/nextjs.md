@@ -21,3 +21,5 @@ For a clean consumer check, run `corepack pnpm test:nextjs-consumer`. It install
 The host must keep provider credentials on the server, supply permission and consent policy, supervise the worker, and control backups. The [runbook](/reference/12-NextJS-SQLite-Runbook) covers migration and deployment boundaries.
 
 The mock demo permits a one-time `sendAt` through its authenticated API and supports `DELETE /messages/{id}` before worker claim. The composer exposes one-time scheduling in browser-local time and queued scheduled rows expose cancellation. The separate Node worker performs dispatch at or after the due time. Recurring scheduling is not implemented.
+
+The API also mounts `POST /messages/{id}/resume` for an operator with `sms.queue.manage`. It accepts only a safely held queued item after the scheduler and account are available. The demo does not expose an operator switch for creating a held job; this route supports host integration.

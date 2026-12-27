@@ -124,3 +124,66 @@ test("HTTP scheduling and cancellation require explicit permission, feature and 
   assert.equal((await handle(cancel())).status, 200);
   assert.equal((await handle(cancel())).status, 409);
 });
+test("HTTP resume requires queue permission, CSRF, tenant scope, and an enabled scheduler", async () => {
+  let time = Date.parse("2026-01-01T00:00:00.000Z");
+  let scheduleEnabled = true;
+  const provider = mockProvider();
+  const sdk = createCommunicationSDK({
+    store: memoryStore(),
+    provider,
+    accountId: "mock",
+    enabled: () => true,
+    scheduleEnabled: () => scheduleEnabled,
+    maySend: () => true,
+    now: () => new Date(time).toISOString(),
+  });
+  const handle = createHttpHandler({
+    sdk,
+    authenticate: async (request) => ({
+      tenantId: request.headers.get("Tenant") ?? "a",
+      actorId: "operator",
+      permissions:
+        request.headers.get("Queue") === "yes"
+          ? ["sms.queue.manage"]
+          : ["sms.send", "sms.schedule"],
+    }),
+    verifyCsrf: async (request) => request.headers.get("X-CSRF") === "valid",
+  });
+  const send = await handle(
+    new Request("http://localhost/api/ucs/v1/sms/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": "resume-http",
+        "X-CSRF": "valid",
+      },
+      body: JSON.stringify({
+        channel: "sms",
+        purpose: "transactional",
+        recipients: [{ type: "phone", phone: "09123456789" }],
+        content: { kind: "text", text: "Scheduled" },
+        sendAt: "2026-01-01T00:05:00.000Z",
+      }),
+    }),
+  );
+  assert.equal(send.status, 202);
+  const id = ((await send.json()) as { data: { messageId: string } }).data
+    .messageId;
+  scheduleEnabled = false;
+  time += 300_000;
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "held");
+  const resume = (headers: Record<string, string> = {}) =>
+    new Request(`http://localhost/api/ucs/v1/sms/messages/${id}/resume`, {
+      method: "POST",
+      headers: { "X-CSRF": "valid", Queue: "yes", ...headers },
+    });
+  assert.equal((await handle(resume({ "X-CSRF": "bad" }))).status, 403);
+  assert.equal((await handle(resume({ Queue: "no" }))).status, 403);
+  assert.equal((await handle(resume({ Tenant: "b" }))).status, 404);
+  assert.equal((await handle(resume())).status, 403);
+  scheduleEnabled = true;
+  assert.equal((await handle(resume())).status, 200);
+  assert.equal((await handle(resume())).status, 409);
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "submitted");
+  assert.equal(provider.sent.length, 1);
+});

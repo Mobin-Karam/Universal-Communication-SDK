@@ -263,6 +263,14 @@ try {
   if (scheduled.status !== 202)
     throw new Error(`Scheduled request failed: ${scheduled.status}`);
   const scheduledId = (await scheduled.json()).data.messageId;
+  const notHeld = await fetch(`${origin}${path}/${scheduledId}/resume`, {
+    method: "POST",
+    headers,
+  });
+  if (notHeld.status !== 409)
+    throw new Error(
+      "Ready item was incorrectly resumable or resume route is missing",
+    );
   const scheduledDashboard = await fetch(origin, { headers: historyHeaders });
   const scheduledHtml = await scheduledDashboard.text();
   if (

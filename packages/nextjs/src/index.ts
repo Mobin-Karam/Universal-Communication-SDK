@@ -1,5 +1,5 @@
 import { createHttpHandler } from "@mobinkaram/ucs-server-http";
-/** Mount GET/POST and optional DELETE in Node.js App Router route.ts files. */
+/** Mount GET/POST, DELETE, and message resume POST in Node.js App Router route.ts files. */
 export function createNextRouteHandlers(
   input: Parameters<typeof createHttpHandler>[0],
 ) {

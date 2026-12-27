@@ -33,7 +33,12 @@ try {
   ).run(
     salt,
     hash,
-    JSON.stringify(["sms.send", "sms.schedule", "sms.history.read"]),
+    JSON.stringify([
+      "sms.send",
+      "sms.schedule",
+      "sms.history.read",
+      "sms.queue.manage",
+    ]),
   );
   db.prepare(
     "INSERT INTO demo_users(id,tenant_id,username,phone,password_salt,password_hash,active,permissions_json) VALUES('recipient','demo','recipient',?,?,?,1,'[]')",

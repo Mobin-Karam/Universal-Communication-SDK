@@ -11,9 +11,10 @@ The alpha HTTP handler implements these operations under `/api/ucs/v1/sms/messag
 |---|---|---|
 | `POST` | Queue one immediate or scheduled text SMS to one explicit phone | `sms.send`; `sms.schedule` for sendAt |
 | `GET` | List a tenant's summary history with a cursor | `sms.history.read` |
-| `DELETE /messages/{id}` | Cancel an unclaimed queued message | `sms.schedule`; own actor or `sms.admin` |
+| `DELETE /messages/{id}` | Cancel a queued message before dispatch, including a safe hold | `sms.schedule`; own actor or `sms.admin` |
+| `POST /messages/{id}/resume` | Explicitly requeue a safely held item; never an `unknown` send | `sms.queue.manage` |
 
-`POST` requires a host-authenticated actor, CSRF validation for cookie-based requests, a JSON body, and `Idempotency-Key`. The host must derive tenant scope from its verified session; browser input cannot select a tenant. The response is `202` for a queued intent. The current handler rejects contact, pattern, bulk and selected account variants. `sendAt` must be canonical UTC with milliseconds, at most 365 days ahead, and enabled by the host.
+Writes require a host-authenticated actor and CSRF validation for cookie-based requests. `POST /messages` also requires a JSON body and `Idempotency-Key`. The host must derive tenant scope from its verified session; browser input cannot select a tenant. The response is `202` for a queued intent. The current handler rejects contact, pattern, bulk and selected account variants. `sendAt` must be canonical UTC with milliseconds, at most 365 days ahead, and enabled by the host.
 
 ```json
 {

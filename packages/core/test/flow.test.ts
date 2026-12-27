@@ -129,6 +129,7 @@ test("scheduled mock send is gated, idempotent, due-time bound, and cancelable b
 test("disabling the scheduler before due time holds work without provider HTTP", async () => {
   let time = Date.parse("2026-01-01T00:00:00.000Z");
   let enabled = true;
+  let allowed = true;
   const provider = mockProvider();
   const sdk = createCommunicationSDK({
     store: memoryStore(),
@@ -136,7 +137,7 @@ test("disabling the scheduler before due time holds work without provider HTTP",
     accountId: "mock",
     enabled: () => true,
     scheduleEnabled: () => enabled,
-    maySend: () => true,
+    maySend: () => allowed,
     now: () => new Date(time).toISOString(),
   });
   const actorWithSchedule = actor("a", [
@@ -144,7 +145,7 @@ test("disabling the scheduler before due time holds work without provider HTTP",
     "sms.schedule",
     "sms.history.read",
   ]);
-  sdk.send(
+  const held = sdk.send(
     actorWithSchedule,
     {
       phone: "09123456789",
@@ -154,11 +155,38 @@ test("disabling the scheduler before due time holds work without provider HTTP",
     },
     "disabled-at-due",
   );
+  const canceled = sdk.send(
+    actorWithSchedule,
+    {
+      phone: "09123456789",
+      text: "Cancel while held",
+      purpose: "transactional",
+      sendAt: "2026-01-01T00:05:00.000Z",
+    },
+    "cancel-held",
+  );
   enabled = false;
   time += 300_000;
   assert.equal(await sdk.processOne({ tenantId: "a" }), "held");
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "held");
   assert.equal(await sdk.processOne({ tenantId: "a" }), null);
   assert.equal(provider.sent.length, 0);
+  assert.equal(sdk.cancel(actorWithSchedule, canceled.id).status, "canceled");
+  const operator = actor("a", ["sms.queue.manage"]);
+  assert.throws(() => sdk.resume(actor("a"), held.id), /forbidden/);
+  assert.throws(
+    () => sdk.resume({ ...operator, tenantId: "b" }, held.id),
+    /not_found/,
+  );
+  assert.throws(() => sdk.resume(operator, held.id), /feature_disabled/);
+  enabled = true;
+  allowed = false;
+  assert.throws(() => sdk.resume(operator, held.id), /suppressed/);
+  allowed = true;
+  assert.equal(sdk.resume(operator, held.id).status, "queued");
+  assert.throws(() => sdk.resume(operator, held.id), /resume_conflict/);
+  assert.equal(await sdk.processOne({ tenantId: "a" }), "submitted");
+  assert.equal(provider.sent.length, 1);
 });
 test("ambiguous provider result is held for reconciliation", async () => {
   const provider = mockProvider("unknown");
@@ -175,6 +203,11 @@ test("ambiguous provider result is held for reconciliation", async () => {
     "k1",
   );
   assert.equal(await sdk.processOne({ tenantId: "a" }), "unknown");
+  const unknownId = sdk.history(actor("a"))[0]!.id;
+  assert.throws(
+    () => sdk.resume(actor("a", ["sms.queue.manage"]), unknownId),
+    /resume_conflict/,
+  );
   assert.equal(await sdk.processOne({ tenantId: "a" }), null);
   assert.equal(provider.sent.length, 1);
 });

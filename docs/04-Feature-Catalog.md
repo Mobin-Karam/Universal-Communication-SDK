@@ -1,6 +1,6 @@
 # 04 — Feature catalog & manifest
 [[../README]]
-20 فیچر قابل انتخاب در طراحی؛ runtime آلفا ارسال دستی و زمان‌بندی یک پیامک متنی با صف durable و لغو پیش از claim را پیاده کرده است. recurrence و UI زمان‌بندی هنوز پیاده نشده‌اند. هسته، authorization، tenant scope، redaction و submission ledger همیشه فعال‌اند. history flag فقط UI/query feature نه حذف ledger. Entitlement در deploy؛ tenant toggle فقط subset. dependencies نصب و فعال بودن هر دو بررسی؛ disable dependency reject unless confirmed cascade. Provider capability جدا از feature flags.
+20 فیچر قابل انتخاب در طراحی؛ runtime آلفا ارسال دستی، زمان‌بندی یک پیامک متنی، و قالب متنی نسخه‌دار با صف durable را پیاده کرده است. لغو پیش از claim و resume امن وجود دارند؛ automation، bulk، pattern تأییدشدهٔ Provider و UI مدیریت قالب هنوز پیاده نشده‌اند. هسته، authorization، tenant scope، redaction و submission ledger همیشه فعال‌اند. history flag فقط UI/query feature نه حذف ledger. Entitlement در deploy؛ tenant toggle فقط subset. dependencies نصب و فعال بودن هر دو بررسی؛ disable dependency reject unless confirmed cascade. Provider capability جدا از feature flags.
 | ID | قابلیت | وابستگی | permission | UI |
 |---|---|---|---|---|
 | messaging | ارسال دستی | core | sms.send | Composer |

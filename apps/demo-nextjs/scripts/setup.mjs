@@ -38,6 +38,7 @@ try {
       "sms.schedule",
       "sms.history.read",
       "sms.queue.manage",
+      "sms.templates.manage",
     ]),
   );
   db.prepare(

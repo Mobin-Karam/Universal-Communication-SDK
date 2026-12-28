@@ -1,5 +1,9 @@
 import type { Id, ApiError, Page } from "./common.ts";
-import type { SendRequest, RecipientStatus } from "./domain.ts";
+import type {
+  SendRequest,
+  RecipientStatus,
+  TemplateVersion,
+} from "./domain.ts";
 import type { ProviderManifest } from "./provider.ts";
 export type Envelope<T> =
   { data: T; requestId: Id } | { error: ApiError; requestId: Id };
@@ -35,4 +39,15 @@ export interface SmsClient {
   history(cursor?: string): Promise<Envelope<Page<MessageSummary>>>;
   providers(): Promise<Envelope<ProviderManifest[]>>;
   accounts(): Promise<Envelope<PublicAccount[]>>;
+  saveTemplate(
+    body: Pick<TemplateVersion, "templateId" | "name" | "content"> & {
+      expectedVersion: number | null;
+    },
+  ): Promise<Envelope<TemplateVersion>>;
+  templates(limit?: number): Promise<Envelope<{ items: TemplateVersion[] }>>;
+  templateVersion(id: Id): Promise<Envelope<TemplateVersion>>;
+  previewTemplate(
+    id: Id,
+    values: Record<string, string>,
+  ): Promise<Envelope<{ text: string }>>;
 }

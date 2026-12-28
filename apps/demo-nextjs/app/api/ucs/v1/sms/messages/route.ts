@@ -7,6 +7,15 @@ export const dynamic = "force-dynamic";
 
 const handlers = createNextRouteHandlers({
   sdk: {
+    saveTemplate: (actor, definition, expectedVersion) =>
+      getCommunication().saveTemplate(actor, definition, expectedVersion),
+    templates: (actor, limit) => getCommunication().templates(actor, limit),
+    templateVersion: (actor, id) =>
+      getCommunication().templateVersion(actor, id),
+    previewTemplate: (actor, id, values) =>
+      getCommunication().previewTemplate(actor, id, values),
+    sendTemplate: (actor, intent, key) =>
+      getCommunication().sendTemplate(actor, intent, key),
     send: (actor, intent, key) => getCommunication().send(actor, intent, key),
     cancel: (actor, messageId) => getCommunication().cancel(actor, messageId),
     resume: (actor, messageId) => getCommunication().resume(actor, messageId),

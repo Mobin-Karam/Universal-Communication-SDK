@@ -16,4 +16,6 @@ The authenticated API accepts optional canonical UTC `sendAt` for a one-time moc
 
 The API also mounts `POST /api/ucs/v1/sms/messages/{id}/resume` for a host operator with `sms.queue.manage`. It resumes only a safely held queued item, never an ambiguous send. The demo has no operator control to toggle the scheduler, so this path is for host integration rather than a demo UI flow.
 
+The mock demo also mounts `/api/ucs/v1/sms/templates` for creating and listing plain-text template versions, `/{versionId}` for reading, and `/{versionId}/preview` for substitution previews. Send one explicit phone with `content.kind: "template"`, a stored `templateVersionId`, and exact `values`. The admin has `sms.templates.manage`; the demo enables templates in its server composition. These are API-only flows; there is no template editor or provider-approved pattern mapping.
+
 From the repository root, `corepack pnpm test:nextjs-consumer` installs the built SDK tarballs into a fresh copy of this app, builds Next.js, creates a disposable SQLite database, and checks authentication, CSRF, idempotency, mock dispatch, and history through the running HTTP route.

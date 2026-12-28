@@ -297,7 +297,7 @@ try {
 
   writeFileSync(
     join(app, "worker-smoke.mjs"),
-    `import { Database, sqliteStore } from '@mobinkaram/ucs-storage-sqlite';\nimport { createCommunicationSDK } from '@mobinkaram/ucs-core';\nimport { mockProvider } from '@mobinkaram/ucs-provider-mock';\nimport { sweepWorker } from '@mobinkaram/ucs-node';\nconst db = new Database(process.env.UCS_DEMO_DB_PATH);\nconst sdk = createCommunicationSDK({ store: sqliteStore(db), provider: mockProvider(), accountId: 'mock', enabled: () => true, maySend: () => true });\nconst sweep = await sweepWorker({sdk,tenants:['demo'],onError:()=>{throw new Error('worker failed')}});\nif (sweep.processed !== 1) throw new Error('mock dispatch failed');\ndb.close();\n`,
+    `import { Database, sqliteStore } from '@mobinkaram/ucs-storage-sqlite';\nimport { createCommunicationSDK } from '@mobinkaram/ucs-core';\nimport { mockProvider } from '@mobinkaram/ucs-provider-mock';\nimport { sweepWorker } from '@mobinkaram/ucs-node';\nconst db = new Database(process.env.UCS_DEMO_DB_PATH);\nconst sdk = createCommunicationSDK({ store: sqliteStore(db), provider: mockProvider(), accountId: 'mock', enabled: () => true, templatesEnabled: () => true, maySend: () => true });\nconst sweep = await sweepWorker({sdk,tenants:['demo'],onError:()=>{throw new Error('worker failed')}});\nif (sweep.processed !== 1) throw new Error('mock dispatch failed');\ndb.close();\n`,
   );
   run(process.execPath, [join(app, "worker-smoke.mjs")], app);
   const after = await fetch(`${origin}${path}`, { headers: historyHeaders });
@@ -312,8 +312,58 @@ try {
     !(await updatedDashboard.text()).includes("Accepted by mock")
   )
     throw new Error("Dashboard did not show the worker result");
+  const templatePath = "/api/ucs/v1/sms/templates";
+  const savedTemplate = await fetch(`${origin}${templatePath}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      templateId: "welcome",
+      name: "Welcome",
+      content: "Hi {{name}}",
+      expectedVersion: null,
+    }),
+  });
+  if (savedTemplate.status !== 201)
+    throw new Error("Template version creation failed");
+  const templateId = (await savedTemplate.json()).data.id;
+  const preview = await fetch(
+    `${origin}${templatePath}/${templateId}/preview`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ values: { name: "Sara" } }),
+    },
+  );
+  if (preview.status !== 200 || (await preview.json()).data.text !== "Hi Sara")
+    throw new Error("Template preview failed");
+  const templateSend = await fetch(`${origin}${path}`, {
+    method: "POST",
+    headers: { ...headers, "Idempotency-Key": "nextjs-template-test" },
+    body: JSON.stringify({
+      channel: "sms",
+      purpose: "transactional",
+      recipients: [{ type: "phone", phone: "09123456789" }],
+      content: {
+        kind: "template",
+        templateVersionId: templateId,
+        values: { name: "Sara" },
+      },
+    }),
+  });
+  if (templateSend.status !== 202) throw new Error("Template send failed");
+  const templateMessageId = (await templateSend.json()).data.messageId;
+  run(process.execPath, [join(app, "worker-smoke.mjs")], app);
+  const templateHistory = await fetch(`${origin}${path}`, {
+    headers: historyHeaders,
+  });
+  if (
+    !(await templateHistory.json()).data.items.some(
+      (item) => item.id === templateMessageId && item.statusCounts.submitted,
+    )
+  )
+    throw new Error("Rendered template was not dispatched");
   console.log(
-    "Clean Next.js app built from SDK tarballs and passed login, rendered dashboard, authenticated mock send, scheduling/cancellation, CSRF, idempotency, worker, and history checks.",
+    "Clean Next.js app built from SDK tarballs and passed login, rendered dashboard, authenticated mock send, template preview/dispatch, scheduling/cancellation, CSRF, idempotency, worker, and history checks.",
   );
 } finally {
   if (server && server.exitCode === null) {

@@ -2,215 +2,140 @@
   {
     "id": "messaging",
     "requires": [],
-    "permissions": [
-      "sms.send"
-    ],
-    "capabilitiesAny": [
-      "text",
-      "pattern"
-    ],
+    "permissions": ["sms.send"],
+    "capabilitiesAny": ["text", "pattern"],
     "status": "planned"
   },
   {
     "id": "bulk",
-    "requires": [
-      "messaging",
-      "queue"
-    ],
-    "permissions": [
-      "sms.bulk"
-    ],
-    "capabilitiesAny": [
-      "text",
-      "pattern"
-    ],
+    "requires": ["messaging", "queue"],
+    "permissions": ["sms.bulk"],
+    "capabilitiesAny": ["text", "pattern"],
     "status": "planned"
   },
   {
     "id": "contacts",
     "requires": [],
-    "permissions": [
-      "sms.contacts.manage"
-    ],
+    "permissions": ["sms.contacts.manage"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "groups",
-    "requires": [
-      "contacts"
-    ],
-    "permissions": [
-      "sms.contacts.manage"
-    ],
+    "requires": ["contacts"],
+    "permissions": ["sms.contacts.manage"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "templates",
     "requires": [],
-    "permissions": [
-      "sms.templates.manage"
-    ],
+    "permissions": ["sms.templates.manage"],
     "capabilitiesAny": [],
-    "status": "planned"
+    "status": "alpha-partial"
   },
   {
     "id": "variables",
-    "requires": [
-      "templates"
-    ],
-    "permissions": [
-      "sms.templates.manage"
-    ],
+    "requires": ["templates"],
+    "permissions": ["sms.templates.manage"],
     "capabilitiesAny": [],
-    "status": "planned"
+    "status": "alpha-partial"
   },
   {
     "id": "automations",
-    "requires": [
-      "messaging",
-      "queue",
-      "templates"
-    ],
-    "permissions": [
-      "sms.automation.manage"
-    ],
+    "requires": ["messaging", "queue", "templates"],
+    "permissions": ["sms.automation.manage"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "scheduler",
-    "requires": [
-      "messaging",
-      "queue"
-    ],
-    "permissions": [
-      "sms.schedule"
-    ],
+    "requires": ["messaging", "queue"],
+    "permissions": ["sms.schedule"],
     "capabilitiesAny": [],
     "status": "alpha-partial"
   },
   {
     "id": "queue",
     "requires": [],
-    "permissions": [
-      "sms.queue.manage"
-    ],
+    "permissions": ["sms.queue.manage"],
     "capabilitiesAny": [],
     "status": "alpha-partial"
   },
   {
     "id": "history",
     "requires": [],
-    "permissions": [
-      "sms.history.read"
-    ],
+    "permissions": ["sms.history.read"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "delivery",
-    "requires": [
-      "history"
-    ],
-    "permissions": [
-      "sms.history.read"
-    ],
-    "capabilitiesAny": [
-      "delivery",
-      "webhooks"
-    ],
+    "requires": ["history"],
+    "permissions": ["sms.history.read"],
+    "capabilitiesAny": ["delivery", "webhooks"],
     "status": "planned"
   },
   {
     "id": "inbox",
     "requires": [],
-    "permissions": [
-      "sms.inbox.read"
-    ],
-    "capabilitiesAny": [
-      "inbox"
-    ],
+    "permissions": ["sms.inbox.read"],
+    "capabilitiesAny": ["inbox"],
     "status": "planned"
   },
   {
     "id": "campaigns",
-    "requires": [
-      "bulk"
-    ],
-    "permissions": [
-      "sms.campaign.manage"
-    ],
+    "requires": ["bulk"],
+    "permissions": ["sms.campaign.manage"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "analytics",
-    "requires": [
-      "history"
-    ],
-    "permissions": [
-      "sms.analytics.read"
-    ],
+    "requires": ["history"],
+    "permissions": ["sms.analytics.read"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "balance",
     "requires": [],
-    "permissions": [
-      "sms.providers.read"
-    ],
-    "capabilitiesAny": [
-      "balance"
-    ],
+    "permissions": ["sms.providers.read"],
+    "capabilitiesAny": ["balance"],
     "status": "planned"
   },
   {
     "id": "audit",
     "requires": [],
-    "permissions": [
-      "sms.audit.read"
-    ],
+    "permissions": ["sms.audit.read"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "permissions",
     "requires": [],
-    "permissions": [
-      "sms.admin"
-    ],
+    "permissions": ["sms.admin"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "multiTenant",
     "requires": [],
-    "permissions": [
-      "sms.admin"
-    ],
+    "permissions": ["sms.admin"],
     "capabilitiesAny": [],
     "status": "planned"
   },
   {
     "id": "webhooks",
     "requires": [],
-    "permissions": [
-      "sms.jobs.process"
-    ],
-    "capabilitiesAny": [
-      "webhooks"
-    ],
+    "permissions": ["sms.jobs.process"],
+    "capabilitiesAny": ["webhooks"],
     "status": "planned"
   },
   {
     "id": "diagnostics",
     "requires": [],
-    "permissions": [
-      "sms.providers.manage"
-    ],
+    "permissions": ["sms.providers.manage"],
     "capabilitiesAny": [],
     "status": "planned"
   }

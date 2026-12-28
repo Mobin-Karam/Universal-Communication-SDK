@@ -21,7 +21,7 @@
     "/messages": {
       "post": {
         "operationId": "sendSms",
-        "x-implementation-status": "alpha-partial: one phone text, immediate or canonical UTC sendAt with scheduler permission and feature flag; other variants rejected",
+        "x-implementation-status": "alpha-partial: one phone text or stored plain-text template version, immediate or canonical UTC sendAt; other variants rejected",
         "x-permission": "sms.send",
         "responses": {
           "202": {
@@ -454,6 +454,230 @@
           }
         }
       }
+    },
+    "/templates": {
+      "get": {
+        "operationId": "listTextTemplates",
+        "x-permission": "sms.templates.manage or sms.send",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "requestId"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["items"],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/TextTemplateVersion"
+                          }
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "alpha-partial: plain-text versions only; requires host template switch and persisted tenant settings"
+      },
+      "post": {
+        "operationId": "saveTextTemplateVersion",
+        "x-permission": "sms.templates.manage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "requestId"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TextTemplateVersion"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "alpha-partial: plain-text versions only; requires host template switch and persisted tenant settings"
+      }
+    },
+    "/templates/{versionId}": {
+      "get": {
+        "operationId": "getTextTemplateVersion",
+        "x-permission": "sms.templates.manage or sms.send",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "requestId"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TextTemplateVersion"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "alpha-partial: plain-text versions only; requires host template switch and persisted tenant settings"
+      }
+    },
+    "/templates/{versionId}/preview": {
+      "post": {
+        "operationId": "previewTextTemplateVersion",
+        "x-permission": "sms.templates.manage or sms.send",
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["values"],
+                "properties": {
+                  "values": {
+                    "$ref": "#/components/schemas/TemplateValues"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "requestId"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": ["text"],
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "alpha-partial: plain-text versions only; requires host template switch and persisted tenant settings"
+      }
     }
   },
   "components": {
@@ -532,6 +756,22 @@
             "required": ["kind", "templateVersionId", "values"],
             "properties": {
               "kind": {
+                "const": "template"
+              },
+              "templateVersionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "values": {
+                "$ref": "#/components/schemas/TemplateValues"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["kind", "templateVersionId", "values"],
+            "properties": {
+              "kind": {
                 "const": "pattern"
               },
               "templateVersionId": {
@@ -551,7 +791,7 @@
       },
       "SendRequest": {
         "type": "object",
-        "description": "Design contract. Alpha HTTP runtime accepts exactly one phone recipient and text content, with optional canonical UTC sendAt up to 365 days ahead when scheduler is enabled.",
+        "description": "Design contract. Alpha HTTP runtime accepts one phone recipient with text or stored plain-text template content; optional canonical UTC sendAt needs the scheduler switch. Provider-approved patterns remain planned.",
         "required": ["channel", "purpose", "recipients", "content"],
         "properties": {
           "channel": {
@@ -590,6 +830,85 @@
           },
           "status": {
             "const": "queued"
+          }
+        }
+      },
+      "TemplateValues": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 1600
+        },
+        "description": "Exact named values required by the stored version; no missing or extra keys."
+      },
+      "TextTemplateVersion": {
+        "type": "object",
+        "required": [
+          "tenantId",
+          "id",
+          "templateId",
+          "version",
+          "name",
+          "content",
+          "variables"
+        ],
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TemplateWrite": {
+        "type": "object",
+        "required": ["templateId", "name", "content", "expectedVersion"],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1600
+          },
+          "expectedVersion": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }

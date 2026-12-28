@@ -11,6 +11,7 @@ export type RecipientStatus =
   | "canceled";
 export type Content =
   | { kind: "text"; text: string }
+  | { kind: "template"; templateVersionId: Id; values: Record<string, string> }
   | { kind: "pattern"; templateVersionId: Id; values: Record<string, string> };
 export type RecipientInput =
   { type: "contact"; id: Id } | { type: "phone"; phone: string };
@@ -62,6 +63,7 @@ export interface TemplateVersion extends Scope {
   id: Id;
   templateId: Id;
   version: number;
+  name: string;
   content: string;
   variables: string[];
 }

@@ -1,5 +1,9 @@
 # Validation report — 2026-12-26
 
+## 2026-12-28 template slice
+
+Current worktree: 59/59 unit and temporary SQLite integration tests passed. `format:check`, `lint`, `typecheck`, `validate:design`, `docs:build`, `build`, `validate:packages` (11 tarballs), `test:consumer`, `test:nextjs-consumer` (including template preview and mock dispatch), `changeset status`, and production dependency audit passed. `release:ready` correctly failed on `sdkComplete`, `securityReview`, `providerVerification`, and `npmTrustedPublisherConfigured`. These checks do not prove live Mediana behavior, an existing host integration, browser accessibility, or production readiness.
+
 ## Confirmed locally
 
 - `corepack pnpm format:check`, `lint`, and `typecheck`: passed with TypeScript 5.9.3 on Node 22.22.1.

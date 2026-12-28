@@ -7,12 +7,15 @@ import type {
   Store,
   Tx,
   Status,
+  TextTemplateVersion,
 } from "@mobinkaram/ucs-core";
 
 export function memoryStore(): Store {
   const messages = new Map<string, Message>();
   const jobs = new Map<string, Job>();
   const attempts = new Map<string, Attempt>();
+  const templates = new Map<string, TextTemplateVersion>();
+  const templateNames = new Map<string, string>();
   const scoped = (tenant: string, id: string) => `${tenant}\0${id}`;
   return {
     transaction<T>(scope: Scope, fn: (tx: Tx) => T): T {
@@ -21,8 +24,65 @@ export function memoryStore(): Store {
         new Map(messages),
         new Map(jobs),
         new Map(attempts),
+        new Map(templates),
+        new Map(templateNames),
       ] as const;
       const tx: Tx = {
+        templatesAvailable() {
+          return true;
+        },
+        templateVersion(id) {
+          const version = templates.get(scoped(scope.tenantId, id));
+          return version
+            ? {
+                ...version,
+                variables: [...version.variables],
+                name: templateNames.get(
+                  scoped(scope.tenantId, version.templateId),
+                )!,
+              }
+            : null;
+        },
+        listTemplates(limit) {
+          const latest = new Map<string, TextTemplateVersion>();
+          for (const version of templates.values()) {
+            if (version.tenantId !== scope.tenantId) continue;
+            const prior = latest.get(version.templateId);
+            if (!prior || prior.version < version.version)
+              latest.set(version.templateId, version);
+          }
+          return [...latest.values()]
+            .sort((a, b) => a.templateId.localeCompare(b.templateId))
+            .slice(0, limit)
+            .map((version) => tx.templateVersion(version.id)!);
+        },
+        insertTemplateVersion(version, expectedVersion) {
+          if (version.tenantId !== scope.tenantId)
+            throw new Error("scope_mismatch");
+          const prior = [...templates.values()].filter(
+            (item) =>
+              item.tenantId === scope.tenantId &&
+              item.templateId === version.templateId,
+          );
+          const latest = prior.length
+            ? Math.max(...prior.map((item) => item.version))
+            : null;
+          if (
+            latest !== expectedVersion ||
+            version.version !== (latest ?? 0) + 1 ||
+            templates.has(scoped(scope.tenantId, version.id))
+          )
+            return false;
+          templates.set(scoped(scope.tenantId, version.id), {
+            ...version,
+            variables: [...version.variables],
+          });
+          templateNames.set(
+            scoped(scope.tenantId, version.templateId),
+            version.name,
+          );
+          return true;
+        },
         accountAvailable(accountId) {
           return accountId === "mock";
         },
@@ -242,9 +302,13 @@ export function memoryStore(): Store {
         messages.clear();
         jobs.clear();
         attempts.clear();
+        templates.clear();
+        templateNames.clear();
         for (const [k, v] of snapshot[0]) messages.set(k, v);
         for (const [k, v] of snapshot[1]) jobs.set(k, v);
         for (const [k, v] of snapshot[2]) attempts.set(k, v);
+        for (const [k, v] of snapshot[3]) templates.set(k, v);
+        for (const [k, v] of snapshot[4]) templateNames.set(k, v);
         throw error;
       }
     },

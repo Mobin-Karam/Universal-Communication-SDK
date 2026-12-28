@@ -68,6 +68,7 @@ export default withMermaid(
           items: [
             link("SMS providers", "providers"),
             link("Feature configuration", "features"),
+            link("Text templates", "templates"),
             link("Components", "components"),
             link("React hooks", "react-hooks"),
             link("API reference", "api"),

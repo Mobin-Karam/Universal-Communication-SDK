@@ -25,7 +25,29 @@ import type {
   Status,
   Store,
   Tx,
+  TextTemplateVersion,
 } from "@mobinkaram/ucs-core";
+
+type TemplateRow = {
+  tenant_id: string;
+  id: string;
+  template_id: string;
+  version: number;
+  name: string;
+  body: string;
+  variables_json: string;
+};
+function mapTemplate(row: TemplateRow): TextTemplateVersion {
+  return {
+    tenantId: row.tenant_id,
+    id: row.id,
+    templateId: row.template_id,
+    version: row.version,
+    name: row.name,
+    content: row.body,
+    variables: JSON.parse(row.variables_json) as string[],
+  };
+}
 
 type MessageRow = {
   tenant_id: string;
@@ -68,6 +90,9 @@ function mapMessage(row: MessageRow | undefined): Message | null {
     createdAt: row.created_at,
     sendAt: row.send_at ?? undefined,
     providerId: row.provider_message_id ?? undefined,
+    templateVersionId: (
+      JSON.parse(row.content_json) as { templateVersionId?: string }
+    ).templateVersionId,
   };
 }
 function mapJob(row: JobRow | undefined): Job | null {
@@ -93,6 +118,90 @@ export function sqliteStore(db: Database.Database): Store {
       const tenant = scope.tenantId;
       const select = `SELECT m.tenant_id,m.id,m.actor_id,m.account_id,m.content_json,m.purpose,m.idempotency_key,m.request_hash,m.created_at,m.send_at,r.phone,r.status,r.provider_message_id FROM ucs_messages m JOIN ucs_recipients r ON r.tenant_id=m.tenant_id AND r.message_id=m.id WHERE m.tenant_id=?`;
       const tx: Tx = {
+        templatesAvailable() {
+          return !!db
+            .prepare(
+              "SELECT 1 FROM ucs_tenants t JOIN ucs_settings s ON s.tenant_id=t.id WHERE t.id=? AND t.enabled=1 AND s.enabled=1",
+            )
+            .get(tenant);
+        },
+        templateVersion(id) {
+          const row = db
+            .prepare(
+              "SELECT v.*,t.name FROM ucs_template_versions v JOIN ucs_templates t ON t.tenant_id=v.tenant_id AND t.id=v.template_id WHERE v.tenant_id=? AND v.id=?",
+            )
+            .get(tenant, id) as TemplateRow | undefined;
+          return row ? mapTemplate(row) : null;
+        },
+        listTemplates(limit) {
+          return (
+            db
+              .prepare(
+                `SELECT v.*,t.name FROM ucs_template_versions v JOIN ucs_templates t ON t.tenant_id=v.tenant_id AND t.id=v.template_id
+             WHERE v.tenant_id=? AND v.version=(SELECT MAX(n.version) FROM ucs_template_versions n WHERE n.tenant_id=v.tenant_id AND n.template_id=v.template_id)
+             ORDER BY v.template_id LIMIT ?`,
+              )
+              .all(tenant, limit) as TemplateRow[]
+          ).map(mapTemplate);
+        },
+        insertTemplateVersion(version, expectedVersion, actorId) {
+          if (version.tenantId !== tenant) throw new Error("scope_mismatch");
+          const latest = (
+            db
+              .prepare(
+                "SELECT MAX(version) AS version FROM ucs_template_versions WHERE tenant_id=? AND template_id=?",
+              )
+              .get(tenant, version.templateId) as { version: number | null }
+          ).version;
+          if (
+            latest !== expectedVersion ||
+            version.version !== (latest ?? 0) + 1
+          )
+            return false;
+          if (expectedVersion === null) {
+            if (
+              db
+                .prepare(
+                  "SELECT 1 FROM ucs_templates WHERE tenant_id=? AND id=?",
+                )
+                .get(tenant, version.templateId)
+            )
+              return false;
+            db.prepare(
+              "INSERT INTO ucs_templates(tenant_id,id,name) VALUES(?,?,?)",
+            ).run(tenant, version.templateId, version.name);
+          } else {
+            db.prepare(
+              "UPDATE ucs_templates SET name=? WHERE tenant_id=? AND id=?",
+            ).run(version.name, tenant, version.templateId);
+          }
+          db.prepare(
+            "INSERT INTO ucs_template_versions(tenant_id,id,template_id,version,body,variables_json) VALUES(?,?,?,?,?,?)",
+          ).run(
+            tenant,
+            version.id,
+            version.templateId,
+            version.version,
+            version.content,
+            JSON.stringify(version.variables),
+          );
+          db.prepare(
+            `INSERT INTO ucs_audit_logs(tenant_id,id,actor_id,action,resource_id,redacted_json,created_at)
+            VALUES(?,?,?,?,?,?,?)`,
+          ).run(
+            tenant,
+            randomUUID(),
+            actorId,
+            "template.version_created",
+            version.id,
+            JSON.stringify({
+              templateId: version.templateId,
+              version: version.version,
+            }),
+            new Date().toISOString(),
+          );
+          return true;
+        },
         accountAvailable(accountId) {
           return !!db
             .prepare(
@@ -121,7 +230,11 @@ export function sqliteStore(db: Database.Database): Store {
             message.actorId,
             message.accountId,
             message.purpose,
-            JSON.stringify({ kind: "text", text: message.text }),
+            JSON.stringify({
+              kind: "text",
+              text: message.text,
+              templateVersionId: message.templateVersionId,
+            }),
             message.key,
             message.hash,
             message.createdAt,

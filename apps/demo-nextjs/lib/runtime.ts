@@ -34,6 +34,7 @@ export function getCommunication() {
     accountId: "mock",
     enabled: () => true,
     scheduleEnabled: () => true,
+    templatesEnabled: () => true,
     maySend: (scope, phone, purpose) =>
       !db
         .prepare(

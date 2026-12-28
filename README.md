@@ -8,7 +8,7 @@ tags: [architecture, sms, sdk, typescript]
 
 [Documentation website](https://mobin-karam.github.io/Universal-Communication-SDK/) · [Mock lab](https://mobin-karam.github.io/Universal-Communication-SDK/lab) · [SDK configurator](https://mobin-karam.github.io/Universal-Communication-SDK/configurator)
 
-> **Implementation update (2026-12-27):** An alpha manual and one-time scheduled SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, a Node worker loop and an authenticated HTTP/Next.js bridge. A local [Next.js + SQLite example](apps/demo-nextjs/README.md) runs these packages with host-owned users and sessions. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
+> **Implementation update (2026-12-28):** An alpha manual and one-time scheduled SMS path now exists in `packages/` with mock dispatch, SQLite persistence, tenant-scoped idempotency, plain-text template versions, a Node worker loop and an authenticated HTTP/Next.js bridge. A local [Next.js + SQLite example](apps/demo-nextjs/README.md) runs these packages with host-owned users and sessions. See [implementation status](IMPLEMENTATION_STATUS.md) for exact coverage and limitations. This is not a production release.
 
 Package and release work uses the confirmed `@mobinkaram` npm scope. Kavenegar, SMS.ir, IPPanel Edge and Mediana single-text adapters now exist with mocked transport tests against official REST documentation; live behavior is unverified. See the [release guide](RELEASE_GUIDE.md) for build checks, Changesets, and publishing gates. No package has been published.
 
@@ -34,6 +34,7 @@ Package and release work uses the confirmed `@mobinkaram` npm scope. Kavenegar, 
 | OpenAPI | قرارداد اولیه |
 | SQLite/Memory/Mock و HTTP/Next.js bridge | پیاده‌سازی اولیه و تست متمرکز؛ نصب در میزبان آزمایش نشده |
 | زمان‌بندی یک‌باره و لغو پیش از ارسال | API، صف durable و UI نمونه با تست mock؛ بدون زمان‌بندی تکرارشونده |
+| قالب متنی نسخه‌دار | API و صف با تست mock/SQLite؛ بدون رابط مدیریت یا pattern تأییدشدهٔ Provider |
 | Provider خارجی | چهار adapter آزمایشی با تست mock؛ Mediana دارای poll تحویل آزمایشی، بدون تست زنده |
 | Node worker loop | پیاده‌سازی و تست با SQLite موقت؛ سرویس مستقل و استقرار آزمایش نشده |
 | UI نمونهٔ Next.js | اجرا و تست HTTP با Mock؛ بازبینی مرورگر انجام نشده |

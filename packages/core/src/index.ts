@@ -1,5 +1,11 @@
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
+import { SdkError } from "./errors.ts";
+import { renderTextTemplate, templateVariables } from "./templates.ts";
+import type { TextTemplateVersion } from "./templates.ts";
+export { SdkError } from "./errors.ts";
+export { renderTextTemplate, templateVariables } from "./templates.ts";
+export type { TextTemplateVersion } from "./templates.ts";
 export { createFeatureRegistry } from "./features.ts";
 
 export type Status =
@@ -32,6 +38,7 @@ export type Message = Scope & {
   createdAt: string;
   sendAt?: string;
   providerId?: string;
+  templateVersionId?: string;
 };
 export type Job = Scope & {
   id: string;
@@ -51,6 +58,14 @@ export type Attempt = Scope & {
   errorCode?: string;
 };
 export interface Tx {
+  templatesAvailable(): boolean;
+  templateVersion(id: string): TextTemplateVersion | null;
+  listTemplates(limit: number): TextTemplateVersion[];
+  insertTemplateVersion(
+    version: TextTemplateVersion,
+    expectedVersion: number | null,
+    actorId: string,
+  ): boolean;
   accountAvailable(accountId: string): boolean;
   byKey(key: string): Message | null;
   insert(message: Message, job: Job): void;
@@ -91,14 +106,6 @@ export type Outcome =
   | { kind: "unknown"; code: string };
 export interface Provider {
   send(input: { to: string; text: string; key: string }): Promise<Outcome>;
-}
-export class SdkError extends Error {
-  constructor(
-    public code: string,
-    message = code,
-  ) {
-    super(message);
-  }
 }
 export function parseCursor(
   value?: string,
@@ -142,6 +149,7 @@ export function createCommunicationSDK(input: {
   accountId: string;
   enabled: (scope: Scope) => boolean;
   scheduleEnabled?: (scope: Scope) => boolean;
+  templatesEnabled?: (scope: Scope) => boolean;
   maySend: (scope: Scope, phone: string, purpose: Intent["purpose"]) => boolean;
   now?: () => string;
   providerTimeoutMs?: number;
@@ -187,85 +195,198 @@ export function createCommunicationSDK(input: {
   function requireEnabled(scope: Scope) {
     if (!input.enabled(scope)) throw new SdkError("feature_disabled");
   }
-  return {
-    send(actor: Actor, intent: Intent, key: string) {
-      requirePermission(actor, "sms.send");
-      requireEnabled(actor);
-      if (!key || key.length > 128)
-        throw new SdkError("invalid_idempotency_key");
-      if (!intent.text?.trim() || intent.text.length > 1600)
-        throw new SdkError("invalid_text");
-      if (intent.purpose !== "transactional" && intent.purpose !== "marketing")
-        throw new SdkError("invalid_purpose");
-      const sendAt = intent.sendAt;
-      if (sendAt !== undefined) {
-        requirePermission(actor, "sms.schedule");
-        if (!input.scheduleEnabled?.(actor))
-          throw new SdkError("feature_disabled");
-        if (
-          typeof sendAt !== "string" ||
-          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(sendAt) ||
-          !Number.isFinite(Date.parse(sendAt)) ||
-          new Date(sendAt).toISOString() !== sendAt
-        )
-          throw new SdkError("invalid_schedule");
-      }
-      const phone = normalizeIranPhone(intent.phone);
-      if (!input.maySend(actor, phone, intent.purpose))
-        throw new SdkError("suppressed");
-      const hash = bytesToHex(
-        sha256(
-          new TextEncoder().encode(
-            JSON.stringify(
-              sendAt === undefined
+  function requireTemplates(actor: Actor, permission: string) {
+    requirePermission(actor, permission);
+    requireEnabled(actor);
+    if (!input.templatesEnabled?.(actor))
+      throw new SdkError("feature_disabled");
+    if (!input.store.transaction(actor, (tx) => tx.templatesAvailable()))
+      throw new SdkError("feature_disabled");
+  }
+  function readTemplate(actor: Actor, id: string): TextTemplateVersion {
+    requireTemplates(
+      actor,
+      actor.permissions.includes("sms.templates.manage")
+        ? "sms.templates.manage"
+        : "sms.send",
+    );
+    if (!/^[0-9a-f-]{36}$/.test(id))
+      throw new SdkError("invalid_template_version");
+    const version = input.store.transaction(actor, (tx) =>
+      tx.templateVersion(id),
+    );
+    if (!version) throw new SdkError("not_found");
+    return version;
+  }
+  function enqueue(
+    actor: Actor,
+    intent: Intent,
+    key: string,
+    templateVersionId?: string,
+  ) {
+    requirePermission(actor, "sms.send");
+    requireEnabled(actor);
+    if (!key || key.length > 128) throw new SdkError("invalid_idempotency_key");
+    if (!intent.text?.trim() || intent.text.length > 1600)
+      throw new SdkError("invalid_text");
+    if (intent.purpose !== "transactional" && intent.purpose !== "marketing")
+      throw new SdkError("invalid_purpose");
+    const sendAt = intent.sendAt;
+    if (sendAt !== undefined) {
+      requirePermission(actor, "sms.schedule");
+      if (!input.scheduleEnabled?.(actor))
+        throw new SdkError("feature_disabled");
+      if (
+        typeof sendAt !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(sendAt) ||
+        !Number.isFinite(Date.parse(sendAt)) ||
+        new Date(sendAt).toISOString() !== sendAt
+      )
+        throw new SdkError("invalid_schedule");
+    }
+    const phone = normalizeIranPhone(intent.phone);
+    if (!input.maySend(actor, phone, intent.purpose))
+      throw new SdkError("suppressed");
+    const hash = bytesToHex(
+      sha256(
+        new TextEncoder().encode(
+          JSON.stringify(
+            templateVersionId
+              ? [
+                  phone,
+                  intent.text,
+                  intent.purpose,
+                  sendAt ?? null,
+                  templateVersionId,
+                ]
+              : sendAt === undefined
                 ? [phone, intent.text, intent.purpose]
                 : [phone, intent.text, intent.purpose, sendAt],
-            ),
           ),
         ),
-      );
-      return input.store.transaction(actor, (tx) => {
-        const prior = tx.byKey(key);
-        if (prior) {
-          if (prior.hash !== hash) throw new SdkError("idempotency_conflict");
-          return prior;
-        }
-        if (!tx.accountAvailable(input.accountId))
-          throw new SdkError("account_unavailable");
-        const createdAt = now();
-        if (!Number.isFinite(Date.parse(createdAt)))
-          throw new SdkError("invalid_clock");
-        if (
-          sendAt !== undefined &&
-          (Date.parse(sendAt) <= Date.parse(createdAt) ||
-            Date.parse(sendAt) - Date.parse(createdAt) > 365 * 86_400_000)
-        )
-          throw new SdkError("invalid_schedule");
-        const message: Message = {
-          tenantId: actor.tenantId,
-          id: crypto.randomUUID(),
-          actorId: actor.actorId,
-          accountId: input.accountId,
-          phone,
-          text: intent.text,
-          purpose: intent.purpose,
-          key,
-          hash,
-          status: "queued",
-          createdAt,
-          sendAt,
-        };
-        tx.insert(message, {
-          tenantId: actor.tenantId,
-          id: crypto.randomUUID(),
-          messageId: message.id,
-          dueAt: sendAt ?? createdAt,
-          phase: "ready",
-          fence: 0,
-          dispatchStarted: false,
-        });
-        return message;
+      ),
+    );
+    return input.store.transaction(actor, (tx) => {
+      const prior = tx.byKey(key);
+      if (prior) {
+        if (prior.hash !== hash) throw new SdkError("idempotency_conflict");
+        return prior;
+      }
+      if (!tx.accountAvailable(input.accountId))
+        throw new SdkError("account_unavailable");
+      const createdAt = now();
+      if (!Number.isFinite(Date.parse(createdAt)))
+        throw new SdkError("invalid_clock");
+      if (
+        sendAt !== undefined &&
+        (Date.parse(sendAt) <= Date.parse(createdAt) ||
+          Date.parse(sendAt) - Date.parse(createdAt) > 365 * 86_400_000)
+      )
+        throw new SdkError("invalid_schedule");
+      const message: Message = {
+        tenantId: actor.tenantId,
+        id: crypto.randomUUID(),
+        actorId: actor.actorId,
+        accountId: input.accountId,
+        phone,
+        text: intent.text,
+        purpose: intent.purpose,
+        key,
+        hash,
+        status: "queued",
+        createdAt,
+        sendAt,
+        templateVersionId,
+      };
+      tx.insert(message, {
+        tenantId: actor.tenantId,
+        id: crypto.randomUUID(),
+        messageId: message.id,
+        dueAt: sendAt ?? createdAt,
+        phase: "ready",
+        fence: 0,
+        dispatchStarted: false,
       });
+      return message;
+    });
+  }
+  return {
+    saveTemplate(
+      actor: Actor,
+      definition: { templateId: string; name: string; content: string },
+      expectedVersion: number | null,
+    ): TextTemplateVersion {
+      requireTemplates(actor, "sms.templates.manage");
+      if (
+        typeof definition.templateId !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(definition.templateId) ||
+        typeof definition.name !== "string" ||
+        !definition.name.trim() ||
+        definition.name.length > 120 ||
+        (expectedVersion !== null &&
+          (!Number.isSafeInteger(expectedVersion) ||
+            expectedVersion < 1 ||
+            expectedVersion >= Number.MAX_SAFE_INTEGER))
+      )
+        throw new SdkError("invalid_template_definition");
+      const version: TextTemplateVersion = {
+        tenantId: actor.tenantId,
+        id: crypto.randomUUID(),
+        templateId: definition.templateId,
+        name: definition.name.trim(),
+        content: definition.content,
+        variables: templateVariables(definition.content),
+        version: (expectedVersion ?? 0) + 1,
+      };
+      return input.store.transaction(actor, (tx) => {
+        if (!tx.insertTemplateVersion(version, expectedVersion, actor.actorId))
+          throw new SdkError("template_version_conflict");
+        return version;
+      });
+    },
+    templates(actor: Actor, limit = 25): TextTemplateVersion[] {
+      requireTemplates(
+        actor,
+        actor.permissions.includes("sms.templates.manage")
+          ? "sms.templates.manage"
+          : "sms.send",
+      );
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100)
+        throw new SdkError("invalid_limit");
+      return input.store.transaction(actor, (tx) => tx.listTemplates(limit));
+    },
+    templateVersion: readTemplate,
+    previewTemplate(
+      actor: Actor,
+      id: string,
+      values: Readonly<Record<string, string>>,
+    ) {
+      return renderTextTemplate(readTemplate(actor, id).content, values);
+    },
+    sendTemplate(
+      actor: Actor,
+      intent: Omit<Intent, "text"> & {
+        templateVersionId: string;
+        values: Readonly<Record<string, string>>;
+      },
+      key: string,
+    ): Message {
+      requireTemplates(actor, "sms.send");
+      const version = readTemplate(actor, intent.templateVersionId);
+      return enqueue(
+        actor,
+        {
+          phone: intent.phone,
+          purpose: intent.purpose,
+          sendAt: intent.sendAt,
+          text: renderTextTemplate(version.content, intent.values),
+        },
+        key,
+        version.id,
+      );
+    },
+    send(actor: Actor, intent: Intent, key: string) {
+      return enqueue(actor, intent, key);
     },
     cancel(actor: Actor, messageId: string) {
       requirePermission(actor, "sms.schedule");
@@ -305,6 +426,8 @@ export function createCommunicationSDK(input: {
       if (message.status !== "queued") throw new SdkError("resume_conflict");
       if (message.sendAt && !input.scheduleEnabled?.(actor))
         throw new SdkError("feature_disabled");
+      if (message.templateVersionId && !input.templatesEnabled?.(actor))
+        throw new SdkError("feature_disabled");
       if (!accountAvailable) throw new SdkError("account_unavailable");
       if (!input.maySend(actor, message.phone, message.purpose))
         throw new SdkError("suppressed");
@@ -343,6 +466,12 @@ export function createCommunicationSDK(input: {
         return "held";
       }
       if (message.sendAt && !input.scheduleEnabled?.(scope)) {
+        input.store.transaction(scope, (tx) =>
+          tx.finish(job.id, job.fence, "queued"),
+        );
+        return "held";
+      }
+      if (message.templateVersionId && !input.templatesEnabled?.(scope)) {
         input.store.transaction(scope, (tx) =>
           tx.finish(job.id, job.fence, "queued"),
         );

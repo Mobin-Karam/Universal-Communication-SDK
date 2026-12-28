@@ -1,8 +1,33 @@
 import { randomUUID } from "node:crypto";
-import type { Actor, Intent, Message } from "@mobinkaram/ucs-core";
+import type {
+  Actor,
+  Intent,
+  Message,
+  TextTemplateVersion,
+} from "@mobinkaram/ucs-core";
 import { messageCursor, SdkError } from "@mobinkaram/ucs-core";
 
 type Service = {
+  saveTemplate(
+    actor: Actor,
+    definition: { templateId: string; name: string; content: string },
+    expectedVersion: number | null,
+  ): TextTemplateVersion;
+  templates(actor: Actor, limit?: number): TextTemplateVersion[];
+  templateVersion(actor: Actor, id: string): TextTemplateVersion;
+  previewTemplate(
+    actor: Actor,
+    id: string,
+    values: Readonly<Record<string, string>>,
+  ): string;
+  sendTemplate(
+    actor: Actor,
+    intent: Omit<Intent, "text"> & {
+      templateVersionId: string;
+      values: Readonly<Record<string, string>>;
+    },
+    key: string,
+  ): { id: string };
   send(actor: Actor, intent: Intent, key: string): { id: string };
   cancel(actor: Actor, messageId: string): { id: string; status: "canceled" };
   resume(actor: Actor, messageId: string): { id: string; status: "queued" };
@@ -15,6 +40,21 @@ export function createHttpHandler(input: {
   prefix?: string;
 }) {
   const prefix = input.prefix ?? "/api/ucs/v1/sms";
+  async function readBody(request: Request): Promise<Record<string, unknown>> {
+    if (!request.headers.get("content-type")?.startsWith("application/json"))
+      throw new SdkError("invalid_content_type");
+    const raw = await request.text();
+    if (raw.length > 4_096) throw new SdkError("body_too_large");
+    let body: unknown;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      throw new SdkError("invalid_json");
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body))
+      throw new SdkError("invalid_body");
+    return body as Record<string, unknown>;
+  }
   return async (request: Request): Promise<Response> => {
     const requestId = randomUUID();
     const respond = (status: number, body: unknown) =>
@@ -25,6 +65,13 @@ export function createHttpHandler(input: {
     try {
       const url = new URL(request.url);
       const messagePath = `${prefix}/messages`;
+      const templatePath = `${prefix}/templates`;
+      const templateSuffix =
+        url.pathname === templatePath
+          ? ""
+          : url.pathname.startsWith(`${templatePath}/`)
+            ? url.pathname.slice(templatePath.length + 1)
+            : null;
       const suffix = url.pathname.startsWith(`${messagePath}/`)
         ? url.pathname.slice(messagePath.length + 1)
         : null;
@@ -35,7 +82,8 @@ export function createHttpHandler(input: {
       if (
         url.pathname !== messagePath &&
         cancelId === null &&
-        resumeId === null
+        resumeId === null &&
+        templateSuffix === null
       )
         return respond(404, {
           error: { code: "not_found", message: "Not found" },
@@ -45,6 +93,69 @@ export function createHttpHandler(input: {
         return respond(401, {
           error: { code: "unauthorized", message: "Authentication required" },
         });
+      if (templateSuffix !== null) {
+        if (request.method === "GET") {
+          if (templateSuffix === "") {
+            const limit = url.searchParams.has("limit")
+              ? Number(url.searchParams.get("limit"))
+              : 25;
+            return respond(200, {
+              data: { items: input.sdk.templates(actor, limit) },
+            });
+          }
+          return respond(200, {
+            data: input.sdk.templateVersion(actor, templateSuffix),
+          });
+        }
+        if (request.method !== "POST")
+          return respond(405, {
+            error: {
+              code: "method_not_allowed",
+              message: "Method not allowed",
+            },
+          });
+        if (!(await input.verifyCsrf(request)))
+          return respond(403, {
+            error: {
+              code: "csrf_failed",
+              message: "Request verification failed",
+            },
+          });
+        const value = await readBody(request);
+        if (templateSuffix.endsWith("/preview")) {
+          const text = input.sdk.previewTemplate(
+            actor,
+            templateSuffix.slice(0, -"/preview".length),
+            value.values as Record<string, string>,
+          );
+          return respond(200, { data: { text } });
+        }
+        if (templateSuffix !== "")
+          return respond(405, {
+            error: {
+              code: "method_not_allowed",
+              message: "Method not allowed",
+            },
+          });
+        if (
+          typeof value.templateId !== "string" ||
+          typeof value.name !== "string" ||
+          typeof value.content !== "string" ||
+          (value.expectedVersion !== null &&
+            typeof value.expectedVersion !== "number")
+        )
+          throw new SdkError("invalid_template_definition");
+        const version = input.sdk.saveTemplate(
+          actor,
+          {
+            templateId: value.templateId,
+            name: value.name,
+            content: value.content,
+          },
+          value.expectedVersion,
+        );
+        return respond(201, { data: version });
+      }
       if (resumeId !== null) {
         if (request.method !== "POST")
           return respond(405, {
@@ -114,19 +225,7 @@ export function createHttpHandler(input: {
           },
         });
       const key = request.headers.get("Idempotency-Key") ?? "";
-      if (!request.headers.get("content-type")?.startsWith("application/json"))
-        throw new SdkError("invalid_content_type");
-      const raw = await request.text();
-      if (raw.length > 4_096) throw new SdkError("body_too_large");
-      let body: unknown;
-      try {
-        body = JSON.parse(raw);
-      } catch {
-        throw new SdkError("invalid_json");
-      }
-      if (!body || typeof body !== "object" || Array.isArray(body))
-        throw new SdkError("invalid_body");
-      const value = body as Record<string, unknown>;
+      const value = await readBody(request);
       const recipients = value.recipients;
       const recipient =
         Array.isArray(recipients) &&
@@ -148,23 +247,39 @@ export function createHttpHandler(input: {
         recipient.type !== "phone" ||
         typeof recipient.phone !== "string" ||
         !content ||
-        content.kind !== "text" ||
-        typeof content.text !== "string" ||
+        !(
+          (content.kind === "text" && typeof content.text === "string") ||
+          (content.kind === "template" &&
+            typeof content.templateVersionId === "string")
+        ) ||
         (value.sendAt !== undefined && typeof value.sendAt !== "string") ||
         value.accountId !== undefined ||
         (value.purpose !== "transactional" && value.purpose !== "marketing")
       )
         throw new SdkError("unsupported_request");
-      const message = input.sdk.send(
-        actor,
-        {
-          phone: recipient.phone,
-          text: content.text,
-          purpose: value.purpose,
-          sendAt: value.sendAt as string | undefined,
-        },
-        key,
-      );
+      const message =
+        content.kind === "template"
+          ? input.sdk.sendTemplate(
+              actor,
+              {
+                phone: recipient.phone,
+                purpose: value.purpose,
+                sendAt: value.sendAt as string | undefined,
+                templateVersionId: content.templateVersionId as string,
+                values: content.values as Record<string, string>,
+              },
+              key,
+            )
+          : input.sdk.send(
+              actor,
+              {
+                phone: recipient.phone,
+                text: content.text as string,
+                purpose: value.purpose,
+                sendAt: value.sendAt as string | undefined,
+              },
+              key,
+            );
       return respond(202, {
         data: { messageId: message.id, status: "queued" },
       });
@@ -177,7 +292,8 @@ export function createHttpHandler(input: {
           ? 403
           : code === "idempotency_conflict" ||
               code === "cancel_conflict" ||
-              code === "resume_conflict"
+              code === "resume_conflict" ||
+              code === "template_version_conflict"
             ? 409
             : code === "not_found"
               ? 404

@@ -1,7 +1,7 @@
 # Backlog (load only to choose the next task)
 
-1. **T01** Finish versioned text templates already in the dirty tree; align contracts/site and verify/commit.
-2. **T02** Implement durable event ingestion, automation rules, and outbox integration with host transaction examples.
+1. **T01 done locally** Versioned text templates committed in `d5dcec2`; deployment checks pending.
+2. **T02 next** Implement durable event ingestion, automation rules, and outbox integration with host transaction examples.
 3. **T03** Add contact/consent persistence, recipient normalization/dedupe, bulk and campaign controls.
 4. **T04** Build reusable client, React/headless UI, provider/account management, diagnostics, and standalone integration.
 5. **T05** Complete security/threat, concurrency, restore, accessibility, and compatibility verification.

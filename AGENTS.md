@@ -1,10 +1,17 @@
-# AGENTS.md — Universal Communication SDK
-Read README and docs/01,02,03,04,06,08 before changes. This repository is a design starter; do not claim production readiness. First inspect host: existing routes, auth, UI, ORM, DB, runtime. Ask before destructive changes or actual live SMS/spend. Preserve host data/UI; no secrets in source/client/logs. Keep core independent; only adapters import frameworks/drivers. Keep tenant scope explicit and fail closed. Use stable idempotency, transactional outbox, lease/fence, unknown state on ambiguity. Use mock first. Never make live provider calls in CI.
-Implement phase by phase:
-1. Contract package + schema versions, mock, storage tests.
-2. Next.js node server bridge + SQLite queue, manual send/hist.
-3. verified provider adapters individually, no inferred API fields.
-4. automation/scheduler and UI, then additional adapters.
-Every commit: update manifest/docs/test status; add tests for error and tenant; run static validation and actual typecheck/CI where possible. Explain limitations. No blanket support claim. All endpoints permission and feature gated. Never run migrations on prod without preview backup/confirmation. API changes SemVer and OpenAPI. No foreign DB transactions over HTTP.
+# Universal Communication SDK agent instructions
 
-Release work: use the confirmed `@mobinkaram` scope and [RELEASE_GUIDE.md](RELEASE_GUIDE.md). Keep package manifests private and `release-readiness.json` gates false until each claim has direct evidence. A green alpha test suite does not authorize publication. Never add npm tokens to source or workflows; use a protected GitHub environment and npm trusted publishing after the separately reviewed first-publish bootstrap.
+## Start each session
+
+Read this file, `.agent/NEXT.md`, and `.agent/STATE.md`; check `git status --short` and `git log -3 --oneline`. Read `.agent/CONTEXT.md` or `.agent/MAP.md` only when the task needs them. Open relevant source, tests, contracts, and detailed docs on demand. Check for nested `AGENTS.md` in the affected path. Treat Git and code as authoritative when saved context is stale. Do not routinely reload the master specification or scan the whole repository.
+
+## Engineering boundaries
+
+Keep core independent of frameworks, database drivers, and providers; adapters own those dependencies. Preserve host data, UI, auth, and database ownership. Derive tenant and actor from trusted host identity; enforce permission and feature gates on the server and worker. Keep secrets server-side and out of source, client bundles, logs, and test output. Use stable idempotency, transactional writes, queue leases and fences, and `unknown` state for ambiguous provider outcomes. Mock first; never call a live provider in CI. Ask before actual SMS spending, destructive changes, or production database migration; preview and back up any approved migration. Do not infer provider API fields or claim production readiness without direct evidence.
+
+## Change and validation
+
+Work from `.agent/NEXT.md`, loading only affected files. Add focused error and tenant tests when changing behavior. Update contracts, OpenAPI, feature status, docs, and Changesets for public API changes. Run targeted checks during development and full required gates before release. Record actual results and limits. See `RELEASE_GUIDE.md`: scope is `@mobinkaram`; keep package manifests and `release-readiness.json` gates private/false until verified. The root workspace stays private. Publish only after all gates pass through the protected workflow and reviewed npm bootstrap; never commit npm tokens.
+
+## End each session
+
+Update `.agent/STATE.md` and `.agent/NEXT.md`; adjust `.agent/BACKLOG.md` when priorities change and `.agent/MAP.md` when paths change. Preserve unrelated work and keep these files short. Detailed architecture and requirements remain in `README.md`, `docs/`, `IMPLEMENTATION_STATUS.md`, and the supplied master prompt.
